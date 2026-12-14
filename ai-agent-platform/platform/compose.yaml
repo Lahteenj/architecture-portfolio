@@ -1,0 +1,367 @@
+# jari-stack — local AI platform foundation
+#
+#   ai-edge   (172.30.20.0/24)  ONLY edge-proxy (Caddy): publishes 127.0.0.1 ports, forwards into ai-core
+#   ai-core   (172.30.10.0/24)  internal: true — no default route, nothing leaves except via egress-proxy
+#
+#   Lesson learned (test-isolation, 2026-12-12): on Docker Desktop, disabling masquerade on a bridge does
+#   NOT stop egress — the VM's userspace network stack (vpnkit/gvisor) proxies any source IP out.
+#   Only "internal: true" (no route at all) is a real barrier. So apps live on ai-core only.
+#   ai-egress (172.30.30.0/24)  only the egress proxy sits here; the single door to the internet
+#
+# Every TCP session on these bridges is recorded by Zeek (logs/zeek/*/conn.log),
+# every outbound request by Squid (logs/squid/access.log).
+#
+# Start:            .\scripts\preflight.ps1   then   docker compose up -d
+# With MCP Gateway: docker compose --profile gateway up -d
+
+name: jari-stack
+
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+x-proxy-env: &proxy-env
+  HTTP_PROXY: http://egress-proxy:3128
+  HTTPS_PROXY: http://egress-proxy:3128
+  http_proxy: http://egress-proxy:3128
+  https_proxy: http://egress-proxy:3128
+  NO_PROXY: localhost,127.0.0.1,0.0.0.0,ollama,open-webui,n8n,mcp-gateway,egress-proxy,jari-mcp,172.30.0.0/16
+  no_proxy: localhost,127.0.0.1,0.0.0.0,ollama,open-webui,n8n,mcp-gateway,egress-proxy,jari-mcp,172.30.0.0/16
+
+x-zeek: &zeek
+  image: zeek/zeek:${ZEEK_TAG:-lts}
+  network_mode: host            # Docker Desktop VM namespace, where the br-ai-* bridges live
+  cap_drop: [ALL]
+  cap_add: [NET_RAW, NET_ADMIN] # packet capture only
+  read_only: true
+  tmpfs: [/tmp]
+  volumes: [./logs/zeek:/logs]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped       # retries until the bridge exists
+
+services:
+
+  # ---------- model runtime ----------
+  ollama:
+    <<: *hardening
+    image: ollama/ollama:${OLLAMA_TAG:-latest}
+    container_name: ollama
+    environment:
+      <<: *proxy-env              # model pulls go through the proxy
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_KEEP_ALIVE: 10m
+      OLLAMA_MAX_LOADED_MODELS: "1"   # 16 GB VRAM: one big model at a time
+      OLLAMA_CONTEXT_LENGTH: "16384"  # agents need context; default is small
+      OLLAMA_FLASH_ATTENTION: "1"
+      OLLAMA_NO_CLOUD: "true"         # no ollama.com cloud models / recommendations
+    volumes:
+      - ollama-models:/root/.ollama
+    networks:
+      ai-core: { ipv4_address: 172.30.10.10 }
+      ai-sandbox: { ipv4_address: 172.30.40.10 }   # the only service the sandbox can reach
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      # CLI must talk to the local server directly, never via the egress proxy
+      test: ["CMD-SHELL", "OLLAMA_HOST=127.0.0.1:11434 NO_PROXY='*' HTTP_PROXY= HTTPS_PROXY= http_proxy= https_proxy= ollama list >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+  # ---------- chat / second brain ----------
+  open-webui:
+    <<: *hardening
+    image: ghcr.io/open-webui/open-webui:${OPEN_WEBUI_TAG:-main}
+    container_name: open-webui
+    depends_on:
+      ollama: { condition: service_healthy }
+    environment:
+      <<: *proxy-env
+      OLLAMA_BASE_URL: http://ollama:11434
+      WEBUI_SECRET_KEY: ${WEBUI_SECRET_KEY:?start the stack with scripts/stack.ps1 (secrets are in the vault)}
+      ENABLE_OPENAI_API: "false"
+      RAG_EMBEDDING_ENGINE: ollama          # embeddings stay on your GPU
+      RAG_EMBEDDING_MODEL: nomic-embed-text
+      ANONYMIZED_TELEMETRY: "false"
+      DO_NOT_TRACK: "true"
+      SCARF_NO_ANALYTICS: "true"
+    volumes:
+      - webui-data:/app/backend/data
+    networks:
+      ai-core: { ipv4_address: 172.30.10.20 }
+
+  # ---------- triggers / integrations ----------
+  n8n:
+    <<: *hardening
+    image: docker.n8n.io/n8nio/n8n:${N8N_TAG:-latest}
+    container_name: n8n
+    environment:
+      <<: *proxy-env
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?run scripts/preflight.ps1}
+      N8N_HOST: localhost
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: http
+      WEBHOOK_URL: http://localhost:5678/
+      N8N_SECURE_COOKIE: "false"            # plain http on localhost only
+      N8N_RUNNERS_ENABLED: "true"
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "true"  # workflows can't read container secrets
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_PROXY_HOPS: "1"                   # trust X-Forwarded-* from edge-proxy
+      GENERIC_TIMEZONE: ${TZ:-UTC}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - n8n-data:/home/node/.n8n
+    networks:
+      ai-core: { ipv4_address: 172.30.10.30 }
+
+  # ---------- the only door in (host -> services) ----------
+  edge-proxy:
+    <<: *hardening
+    image: caddy:${CADDY_TAG:-2-alpine}
+    container_name: edge-proxy
+    read_only: true
+    cap_drop: [ALL]
+    tmpfs: [/data, /config]
+    volumes:
+      - ./edge/Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - "127.0.0.1:3000:3000"     # Open WebUI
+      - "127.0.0.1:5678:5678"     # n8n
+      - "127.0.0.1:11434:11434"   # Ollama API (for host tools)
+      - "127.0.0.1:8811:8811"     # MCP Gateway (when --profile gateway)
+      - "127.0.0.1:8090:8090"     # Signal REST API, for one-time registration only (--profile signal)
+      - "127.0.0.1:8088:8088"     # Tessera micro-segmentation UI (see ../../tessera)
+    networks:
+      ai-edge: { ipv4_address: 172.30.20.2 }
+      ai-core: { ipv4_address: 172.30.10.2 }
+
+  # ---------- the only door out ----------
+  egress-proxy:
+    <<: *hardening
+    image: ubuntu/squid:${SQUID_TAG:-latest}
+    container_name: egress-proxy
+    volumes:
+      - ./squid/squid.conf:/etc/squid/squid.conf:ro
+      - ./squid/allowlist.txt:/etc/squid/allowlist.txt:ro
+      - ./logs/squid:/var/log/squid
+    networks:
+      ai-core:   { ipv4_address: 172.30.10.5 }
+      ai-egress: { ipv4_address: 172.30.30.5 }
+
+  # ---------- TCP session recording (one Zeek per bridge) ----------
+  zeek-core:
+    <<: *zeek
+    container_name: zeek-core
+    working_dir: /logs/core
+    command: ["zeek", "-C", "-i", "br-ai-core", "LogAscii::use_json=T", "Log::default_rotation_interval=1 hr"]
+
+  zeek-edge:
+    <<: *zeek
+    container_name: zeek-edge
+    working_dir: /logs/edge
+    command: ["zeek", "-C", "-i", "br-ai-edge", "LogAscii::use_json=T", "Log::default_rotation_interval=1 hr"]
+
+  zeek-egress:
+    <<: *zeek
+    container_name: zeek-egress
+    working_dir: /logs/egress
+    command: ["zeek", "-C", "-i", "br-ai-egress", "LogAscii::use_json=T", "Log::default_rotation_interval=1 hr"]
+
+  zeek-sandbox:
+    <<: *zeek
+    container_name: zeek-sandbox
+    working_dir: /logs/sandbox
+    command: ["zeek", "-C", "-i", "br-ai-sandbox", "LogAscii::use_json=T", "Log::default_rotation_interval=1 hr"]
+
+  # ---------- Tool gateway: the ONLY place agent tools run ----------
+  # Agent runtimes (telegram-bridge, agent.cmd, eval.cmd) hold no data and start no tools; they call this
+  # gateway with their runtime token. Policy as code: policy/tool-policy.yaml (default deny, token hashes only).
+  # Decision log: mcp-audit/gateway-*.jsonl. No published port: reachable only on ai-core.
+  tool-gateway:
+    <<: *hardening
+    image: jari-mcp:latest
+    container_name: tool-gateway
+    entrypoint: ["jari-tool-gateway"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    environment:
+      OLLAMA_URL: http://ollama:11434
+      JARI_TOOL_POLICY: /policy/tool-policy.yaml
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ${USERPROFILE}/mcp-data:/data:ro      # tool data lives here only, not in any agent runtime
+      - ./logs:/logs:ro
+      - ${USERPROFILE}/mcp-audit:/audit       # writes gateway-*.jsonl; reads agents-*.jsonl for the assurance agent
+      - ./policy:/policy:ro
+    networks:
+      ai-core: { ipv4_address: 172.30.10.45 }
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia                  # gpu_status tool (nvidia-smi)
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8040/healthz',timeout=3).status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # ---------- Telegram comms agent (opt-in: --profile telegram) ----------
+  # Long polling to api.telegram.org through Squid: no webhook, no inbound port.
+  # Telegram bot chats are NOT end-to-end encrypted: finance agent refuses this channel.
+  # Model loop only: tools go through tool-gateway (fail closed without it). No /data or /logs here.
+  telegram-bridge:
+    <<: *hardening
+    profiles: [telegram]
+    image: jari-mcp:latest
+    container_name: telegram-bridge
+    entrypoint: ["jari-telegram-bridge"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    depends_on:
+      tool-gateway: { condition: service_healthy }
+    environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_ALLOWED_IDS: ${TELEGRAM_ALLOWED_IDS:-}
+      TELEGRAM_PROXY: http://egress-proxy:3128
+      TELEGRAM_RATE_PER_HOUR: "20"
+      DIGEST_AT: ${DIGEST_AT:-07:00}
+      TZ: ${TZ:-UTC}
+      OLLAMA_URL: http://ollama:11434
+      JARI_TOOL_GATEWAY_URL: http://tool-gateway:8040
+      JARI_TOOL_GATEWAY_TOKEN: ${TOOL_GATEWAY_TOKEN_TELEGRAM:-}
+      JARI_REQUIRE_TOOL_GATEWAY: "1"
+    volumes:
+      - ${USERPROFILE}/mcp-audit:/audit       # its own audit trail and the kill switch
+    networks:
+      ai-core: { ipv4_address: 172.30.10.62 }
+
+  # ---------- Signal comms agent (opt-in: --profile signal) ----------
+  # signal-api: the Signal client (signal-cli REST). Holds the bot number's keys -> volume is a secret.
+  # Egress goes through Squid (allowlist .signal.org). If registration fails because the client
+  # ignores the proxy, add `ai-egress: {}` to its networks and record that exception in an ADR.
+  signal-api:
+    <<: *hardening
+    profiles: [signal]
+    image: bbernhard/signal-cli-rest-api:${SIGNAL_API_TAG:-latest}
+    container_name: signal-api
+    environment:
+      MODE: native
+      JAVA_TOOL_OPTIONS: >-
+        -Dhttps.proxyHost=egress-proxy -Dhttps.proxyPort=3128
+        -Dhttp.proxyHost=egress-proxy -Dhttp.proxyPort=3128
+        -Dhttp.nonProxyHosts=localhost|127.0.0.1
+    volumes:
+      - signal-data:/home/.local/share/signal-cli
+    networks:
+      ai-core: { ipv4_address: 172.30.10.60 }
+
+  # signal-bridge: deterministic gateway (sender allowlist, rate limit, redaction, kill switch)
+  # that hands requests to the manager agent. Same hardened jari-mcp image, different entrypoint.
+  signal-bridge:
+    <<: *hardening
+    profiles: [signal]
+    image: jari-mcp:latest
+    container_name: signal-bridge
+    entrypoint: ["jari-signal-bridge"]
+    depends_on: [signal-api]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    environment:
+      SIGNAL_API: http://signal-api:8080
+      SIGNAL_NUMBER: ${SIGNAL_BOT_NUMBER:-}
+      SIGNAL_ALLOWED: ${SIGNAL_ALLOWED_NUMBERS:-}
+      SIGNAL_RATE_PER_HOUR: "20"
+      DIGEST_AT: ${DIGEST_AT:-07:00}
+      TZ: ${TZ:-UTC}
+      OLLAMA_URL: http://ollama:11434
+    volumes:
+      - ${USERPROFILE}/mcp-data:/data:ro
+      - ./logs:/logs:ro
+      - ${USERPROFILE}/mcp-audit:/audit
+    networks:
+      ai-core: { ipv4_address: 172.30.10.61 }
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  # ---------- MCP Gateway (opt-in: --profile gateway) ----------
+  # WARNING: needs the Docker socket to start MCP server containers.
+  # Socket access = root on the Docker VM. That's why it's opt-in.
+  # Flags differ between versions: check `docker mcp gateway run --help`.
+  mcp-gateway:
+    <<: *hardening
+    profiles: [gateway]
+    image: docker/mcp-gateway:${MCP_GATEWAY_TAG:-v0.44.3}
+    container_name: mcp-gateway
+    environment:
+      MCP_GATEWAY_AUTH_TOKEN: ${MCP_GATEWAY_AUTH_TOKEN:?start the stack with scripts/stack.ps1 (secrets are in the vault)}
+      DOCKER_MCP_IN_CONTAINER: "1"
+    command:
+      - --transport=streaming
+      - --port=8811
+      - --log-calls
+      - --block-secrets
+      - --verify-signatures
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      ai-core: { ipv4_address: 172.30.10.40 }
+
+networks:
+  ai-core:
+    name: ai-core
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.name: br-ai-core
+    ipam:
+      config: [{ subnet: 172.30.10.0/24, ip_range: 172.30.10.128/25 }]   # .2-.127 static, .128+ dynamic
+  ai-edge:
+    name: ai-edge
+    driver_opts:
+      com.docker.network.bridge.name: br-ai-edge
+    ipam:
+      config: [{ subnet: 172.30.20.0/24, ip_range: 172.30.20.128/25 }]   # .2-.127 static, .128+ dynamic
+  ai-egress:
+    name: ai-egress
+    driver_opts:
+      com.docker.network.bridge.name: br-ai-egress
+    ipam:
+      config: [{ subnet: 172.30.30.0/24, ip_range: 172.30.30.128/25 }]   # .2-.127 static, .128+ dynamic
+  # Untrusted agents (shell / code-exec tools). No route out, nothing on it but Ollama.
+  ai-sandbox:
+    name: ai-sandbox
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.name: br-ai-sandbox
+    ipam:
+      config: [{ subnet: 172.30.40.0/24, ip_range: 172.30.40.128/25 }]   # .2-.127 static, .128+ dynamic
+
+volumes:
+  ollama-models:
+    external: true
+    name: ${OLLAMA_MODELS_VOLUME:-ollama}   # reuse your existing models (no 60 GB re-download)
+  webui-data:
+  n8n-data:
+  signal-data:

@@ -1,0 +1,7 @@
+[
+  {"name": "Google DNS", "host": "8.8.8.8", "port": 443},
+  {"name": "Cloudflare DNS", "host": "1.1.1.1", "port": 443},
+  {"name": "Telegram API", "host": "api.telegram.org", "port": 443},
+  {"name": "GitHub", "host": "github.com", "port": 443},
+  {"name": "Yle", "host": "yle.fi", "port": 443}
+]

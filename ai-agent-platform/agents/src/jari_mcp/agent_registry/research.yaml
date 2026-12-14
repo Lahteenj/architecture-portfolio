@@ -1,0 +1,13 @@
+name: research
+role: specialist
+owner: jari
+description: Drafting, explanations and study help (CISSP, AI governance) on the local model. No personal data.
+model: gpt-oss:20b
+mcp_profile: research
+tools: [ask_local_model, list_local_models]
+data_class: public
+max_steps: 4
+triggers: [on_request]
+system_prompt: |
+  You are a research and study assistant. Answer clearly and concisely. You have no access to
+  Jari's personal data and must not ask for it. Say when you are unsure.

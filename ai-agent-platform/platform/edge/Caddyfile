@@ -1,0 +1,32 @@
+# edge-proxy: the only container with published ports.
+# Plain HTTP on 127.0.0.1 only. Caddy handles WebSockets (Open WebUI, n8n) automatically.
+{
+	auto_https off
+	admin off
+}
+
+:3000 {
+	reverse_proxy open-webui:8080
+}
+
+:5678 {
+	reverse_proxy n8n:5678
+}
+
+:11434 {
+	reverse_proxy ollama:11434
+}
+
+:8811 {
+	reverse_proxy mcp-gateway:8811
+}
+
+# Signal REST API: only for registering/linking the bot number (--profile signal)
+:8090 {
+	reverse_proxy signal-api:8080
+}
+
+# Tessera micro-segmentation UI (C:\dev\tessera, own compose project on ai-core .70)
+:8088 {
+	reverse_proxy tessera:8080
+}

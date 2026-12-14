@@ -1,0 +1,117 @@
+# Tessera service catalog: known flows, whether they are expected, and the vendor documentation
+# that says so. Used by the "Should this be allowed?" assessment. Offline on purpose: Tessera never
+# searches the internet; links were checked when the entry was written (date per entry).
+#
+#   from / to   tags (any of the listed). "*" = anything. Special: internet, host
+#   verdict     expected | conditional | unexpected
+#   why         what the documentation says
+#   caution     what to watch even when expected
+#   docs        [{title, url, checked}]
+
+- id: ollama-api-clients
+  from: [ai-client, agent-runtime, comms-agent, model-client, ui, automation]
+  to: [ai-model]
+  ports: [11434]
+  verdict: expected
+  why: >-
+    Ollama serves its REST API on port 11434. Open WebUI and n8n are configured with an Ollama base URL
+    such as http://ollama:11434 and call it for every chat and model list; Open WebUI's own compose file
+    puts Ollama on the same Docker network without publishing the port.
+  caution: >-
+    Ollama's local API has no authentication: anything that can reach port 11434 can use and manage every
+    model (pull, delete). Allow named client roles only, never "*".
+  docs:
+    - {title: "Ollama API: base URL http://localhost:11434/api", url: "https://docs.ollama.com/api", checked: 2026-12-13}
+    - {title: "Ollama API authentication: local API needs none", url: "https://docs.ollama.com/api/authentication", checked: 2026-12-13}
+    - {title: "Open WebUI: reach Ollama at OLLAMA_BASE_URL=http://ollama:11434", url: "https://docs.openwebui.com/troubleshooting/models-unreachable", checked: 2026-12-13}
+    - {title: "n8n: Ollama credentials, base URL", url: "https://docs.n8n.io/integrations/builtin/credentials/ollama", checked: 2026-12-13}
+
+- id: edge-to-ui
+  from: [ingress-gateway]
+  to: [ui, ai-model, mcp-gateway, comms-transport, security-tooling]
+  ports: [8080, 5678, 11434, 8811]
+  verdict: expected
+  why: >-
+    The edge proxy (Caddy reverse_proxy) is the only published entry point; it forwards localhost ports
+    to the service ports inside ai-core. Open WebUI listens on 8080 by default, n8n on 5678.
+  caution: "Published ports must stay bound to 127.0.0.1 so the UIs are not reachable from the LAN."
+  docs:
+    - {title: "Caddy reverse_proxy directive", url: "https://caddyserver.com/docs/caddyfile/directives/reverse_proxy", checked: 2026-12-13}
+    - {title: "Open WebUI listens on PORT, 8080 by default", url: "https://docs.openwebui.com/troubleshooting/models-unreachable", checked: 2026-12-13}
+
+- id: everything-via-egress-proxy
+  from: ["*"]
+  to: [egress-gateway]
+  ports: [3128]
+  verdict: expected
+  why: >-
+    jari-stack design: containers on ai-core have no route out; the only way to the internet is the Squid
+    forward proxy on its default port 3128, which applies the domain allowlist and logs every request.
+  caution: "Expected as a path. What matters is which domains are requested: check the container's egress domains."
+  docs:
+    - {title: "Squid http_port (default 3128)", url: "http://www.squid-cache.org/Doc/config/http_port/", checked: 2026-12-13}
+    - {title: "jari-stack ADR-0002: egress allowlist proxy", url: "internal:jari-stack/docs/adr/0002-egress-allowlist-proxy.md", checked: 2026-12-13}
+
+- id: proxy-to-internet
+  from: [egress-gateway]
+  to: [internet]
+  ports: [80, 443]
+  verdict: expected
+  why: "The egress proxy is the one component allowed out, to allowlisted domains over HTTP/HTTPS."
+  caution: "Any other port from the proxy, or any internet flow from another container, is not expected."
+  docs:
+    - {title: "jari-stack ADR-0001: internal network, not masquerade", url: "internal:jari-stack/docs/adr/0001-internal-network-not-masquerade.md", checked: 2026-12-13}
+
+- id: agents-health-checks
+  from: [agent-runtime, comms-agent]
+  to: [ui, automation]
+  ports: [8080, 5678]
+  verdict: expected
+  why: >-
+    jari-mcp's platform_status tool (platform agent, /status in Telegram, the Claude Desktop MCP server)
+    checks Open WebUI /health and n8n /healthz over HTTP. Small, regular requests.
+  caution: "Health checks are a few hundred bytes. Large or frequent transfers would not be a health check."
+  docs:
+    - {title: "jari-mcp tools/platform.py: HTTP_CHECKS", url: "internal:jari-mcp/src/jari_mcp/tools/platform.py", checked: 2026-12-13}
+
+- id: host-to-edge
+  from: [host]
+  to: [ingress-gateway]
+  ports: [3000, 5678, 11434, 8811, 8090, 8088]
+  verdict: expected
+  why: "Your browser and host tools reach the UIs through the edge proxy's 127.0.0.1 ports."
+  caution: "Docker Desktop shows host traffic from the network gateway or the first address of ip_range."
+  docs:
+    - {title: "Docker networking overview", url: "https://docs.docker.com/engine/network/", checked: 2026-12-13}
+
+- id: telegram-bot-api
+  from: [comms-agent]
+  to: [egress-gateway]
+  ports: [3128]
+  verdict: expected
+  why: "The Telegram bridge long-polls getUpdates on api.telegram.org through the proxy; no inbound webhook."
+  caution: "Only api.telegram.org should appear in its egress domains (plus news feeds for the news agent)."
+  docs:
+    - {title: "Telegram Bot API: getUpdates (long polling)", url: "https://core.telegram.org/bots/api#getupdates", checked: 2026-12-13}
+
+- id: model-to-anything-else
+  from: [ai-model]
+  to: ["*"]
+  ports: []
+  verdict: unexpected
+  why: >-
+    An inference server answers requests; it does not start connections to other containers. The only
+    outbound flow Ollama needs is model downloads through the egress proxy.
+  caution: "Investigate: a model server opening connections could mean a compromised container."
+  docs:
+    - {title: "Ollama FAQ: networking and proxies", url: "https://docs.ollama.com/faq", checked: 2026-12-13}
+
+- id: direct-internet
+  from: ["*"]
+  to: [internet]
+  ports: []
+  verdict: unexpected
+  why: "In this design only the egress proxy may reach the internet. A direct flow means the network containment is broken."
+  caution: "Treat as an incident: which network gave this container a route out?"
+  docs:
+    - {title: "jari-stack ADR-0001: internal network, not masquerade", url: "internal:jari-stack/docs/adr/0001-internal-network-not-masquerade.md", checked: 2026-12-13}

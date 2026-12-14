@@ -1,0 +1,69 @@
+# Tool policy for jari-tool-gateway. Owned by the platform (this repo), not by the agents (jari-mcp):
+# agent definitions REQUEST tools, this file GRANTS them. Default deny. Read-only for the gateway; it
+# reloads on change and keeps the last good version if a change is invalid.
+#
+# Runtimes are identified by token. Only the SHA-256 is stored here; the token itself lives in the vault
+# (scripts\secrets.ps1 gateway-token <runtime> creates it and updates the hash below).
+#
+# Argument constraints: prefix (path must be under it), max / min (numbers), max_len (text), enum.
+# Not listed = any value the tool itself accepts. Tools under approval_required are refused until a
+# human-approval channel exists (none yet, by design: there are no write tools).
+version: 1
+default: deny
+
+runtimes:
+  telegram:                     # the Telegram bot. External channel: never confidential agents.
+    token_sha256: ""
+    external: true
+    agents: [security, platform, research, assurance]
+  local:                        # agent.cmd on this laptop
+    token_sha256: ""
+    agents: "*"
+  eval:                         # eval.cmd: the eval gate tests the real path, through this policy
+    token_sha256: ""
+    agents: "*"
+
+agents:
+  security:
+    profile: security
+    data_class: internal
+    tools:
+      network_sessions:      { rate_per_min: 20, args: { hours: { min: 0, max: 168 }, top: { max: 100 } } }
+      egress_report:         { rate_per_min: 20, args: { hours: { min: 0, max: 168 }, top: { max: 100 } } }
+      summarize_auth_log:    { args: { path: { prefix: /data }, top: { max: 100 } } }
+      scan_for_personal_data: { rate_per_min: 10, args: { path: { prefix: /data } } }
+      hash_file:             { args: { path: { prefix: /data } } }
+  platform:
+    profile: platform
+    data_class: internal
+    tools:
+      platform_status: {}
+      agent_inventory: {}
+      gpu_status: {}
+      system_status: {}
+  research:
+    profile: research
+    data_class: public
+    tools:
+      list_local_models: {}
+      ask_local_model:              # only aligned models: the abliterated model never gets tool access
+        rate_per_min: 10
+        args: { model: { enum: ["gpt-oss:20b", "qwen3.5:35b"] }, prompt: { max_len: 8000 }, system: { max_len: 4000 } }
+  assurance:
+    profile: assurance
+    data_class: internal
+    tools:
+      audit_review: { args: { hours: { min: 0, max: 720 } } }
+  finance:
+    profile: finance
+    data_class: confidential
+    tools:
+      list_finance_files: {}
+      summarize_transactions: { args: { filename: { max_len: 120 }, delimiter: { max_len: 2 } } }
+      portfolio_report: { args: { holdings_file: { max_len: 120 }, funds_file: { max_len: 120 } } }
+      fund_screen: { args: { funds_file: { max_len: 120 } } }
+
+approval_required: []
+
+limits:
+  max_output_chars: 20000

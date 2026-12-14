@@ -1,0 +1,33 @@
+# claw-agent runs in the ai-sandbox zone (jari-stack): internal network, no route out,
+# the only reachable service is Ollama (172.30.40.10). Watched by zeek-sandbox and Tessera.
+# Its tools can run shell commands and Python, so the container itself is the boundary:
+# non-root, read-only, no capabilities, small resource limits, nothing of yours mounted.
+#
+# Build once (needs internet):  docker compose build
+# Run:                          docker compose run --rm claw-agent "your task"
+name: ai-agent
+
+services:
+  claw-agent:
+    build: .
+    image: claw-agent:local
+    container_name: claw-agent
+    labels:
+      tessera.name: claw-agent
+    networks:
+      ai-sandbox: { ipv4_address: 172.30.40.20 }
+    environment:
+      OPENAI_BASE_URL: http://ollama:11434/v1
+      OPENAI_API_KEY: none
+      MODEL_NAME: gpt-oss:20b
+    read_only: true
+    tmpfs: ["/tmp:size=64m", "/work:size=64m,uid=10001"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 128
+    restart: "no"
+
+networks:
+  ai-sandbox:
+    external: true

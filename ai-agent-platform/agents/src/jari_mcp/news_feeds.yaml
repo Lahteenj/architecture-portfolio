@@ -1,0 +1,17 @@
+# News sources for the news agent. Code fetches ONLY these URLs (the model never chooses a URL).
+# Every domain here must also be on jari-stack squid/allowlist.txt, or the fetch is denied (and logged).
+# hours: look-back window for that feed (default 24; security sites post rarely at weekends).
+# fixed_category: items go straight to that category without the model (English security feeds).
+- {name: Yle,             region: Finland, lang: fi, url: "https://feeds.yle.fi/uutiset/v1/majorHeadlines/YLE_UUTISET.rss"}
+- {name: Yle News,        region: Finland, lang: en, url: "https://feeds.yle.fi/uutiset/v1/recent.rss?publisherIds=YLE_NEWS"}
+- {name: HS,              region: Finland, lang: fi, url: "https://www.hs.fi/rss/tuoreimmat.xml"}
+- {name: G1,              region: Brazil,  lang: pt, url: "https://g1.globo.com/rss/g1/"}
+- {name: Folha,           region: Brazil,  lang: pt, url: "https://feeds.folha.uol.com.br/emcimadahora/rss091.xml"}
+- {name: Agência Brasil,  region: Brazil,  lang: pt, url: "https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml"}
+- {name: BBC World,       region: Global,  lang: en, url: "https://feeds.bbci.co.uk/news/world/rss.xml"}
+- {name: BBC Business,    region: Global,  lang: en, url: "https://feeds.bbci.co.uk/news/business/rss.xml"}
+- {name: BBC Tech,        region: Global,  lang: en, url: "https://feeds.bbci.co.uk/news/technology/rss.xml"}
+- {name: Guardian World,  region: Global,  lang: en, url: "https://www.theguardian.com/world/rss"}
+- {name: BleepingComputer, region: Global, lang: en, url: "https://www.bleepingcomputer.com/feed/", fixed_category: "Tech, AI & cybersecurity", hours: 72}
+- {name: The Record,      region: Global,  lang: en, url: "https://therecord.media/feed", fixed_category: "Tech, AI & cybersecurity", hours: 72}
+- {name: Krebs,           region: Global,  lang: en, url: "https://krebsonsecurity.com/feed/", fixed_category: "Tech, AI & cybersecurity", hours: 72}

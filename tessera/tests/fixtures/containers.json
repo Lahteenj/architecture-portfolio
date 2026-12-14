@@ -1,0 +1,211 @@
+[
+ {
+  "Id": "656467652d70000000000000",
+  "Names": [
+   "/edge-proxy"
+  ],
+  "Image": "caddy:2-alpine",
+  "State": "running",
+  "Status": "Up 2 hours",
+  "Labels": {
+   "com.docker.compose.project": "jari-stack",
+   "com.docker.compose.service": "edge-proxy"
+  },
+  "Ports": [
+   {
+    "PublicPort": 3000,
+    "PrivatePort": 3000,
+    "IP": "127.0.0.1"
+   },
+   {
+    "PublicPort": 5678,
+    "PrivatePort": 5678,
+    "IP": "127.0.0.1"
+   },
+   {
+    "PublicPort": 11434,
+    "PrivatePort": 11434,
+    "IP": "127.0.0.1"
+   },
+   {
+    "PublicPort": 8811,
+    "PrivatePort": 8811,
+    "IP": "127.0.0.1"
+   },
+   {
+    "PublicPort": 8090,
+    "PrivatePort": 8090,
+    "IP": "127.0.0.1"
+   }
+  ],
+  "NetworkSettings": {
+   "Networks": {
+    "ai-edge": {
+     "IPAddress": "172.30.20.2"
+    },
+    "ai-core": {
+     "IPAddress": "172.30.10.2"
+    }
+   }
+  }
+ },
+ {
+  "Id": "656772657373000000000000",
+  "Names": [
+   "/egress-proxy"
+  ],
+  "Image": "ubuntu/squid:latest",
+  "State": "running",
+  "Status": "Up 2 hours",
+  "Labels": {
+   "com.docker.compose.project": "jari-stack",
+   "com.docker.compose.service": "egress-proxy"
+  },
+  "Ports": [],
+  "NetworkSettings": {
+   "Networks": {
+    "ai-core": {
+     "IPAddress": "172.30.10.5"
+    },
+    "ai-egress": {
+     "IPAddress": "172.30.30.5"
+    }
+   }
+  }
+ },
+ {
+  "Id": "6f6c6c616d61000000000000",
+  "Names": [
+   "/ollama"
+  ],
+  "Image": "ollama/ollama:latest",
+  "State": "running",
+  "Status": "Up 2 hours",
+  "Labels": {
+   "com.docker.compose.project": "jari-stack",
+   "com.docker.compose.service": "ollama"
+  },
+  "Ports": [],
+  "NetworkSettings": {
+   "Networks": {
+    "ai-core": {
+     "IPAddress": "172.30.10.10"
+    }
+   }
+  }
+ },
+ {
+  "Id": "6f70656e2d77000000000000",
+  "Names": [
+   "/open-webui"
+  ],
+  "Image": "ghcr.io/open-webui/open-webui:main",
+  "State": "running",
+  "Status": "Up 2 hours",
+  "Labels": {
+   "com.docker.compose.project": "jari-stack",
+   "com.docker.compose.service": "open-webui"
+  },
+  "Ports": [],
+  "NetworkSettings": {
+   "Networks": {
+    "ai-core": {
+     "IPAddress": "172.30.10.20"
+    }
+   }
+  }
+ },
+ {
+  "Id": "6e386e000000000000",
+  "Names": [
+   "/n8n"
+  ],
+  "Image": "docker.n8n.io/n8nio/n8n:latest",
+  "State": "running",
+  "Status": "Up 2 hours",
+  "Labels": {
+   "com.docker.compose.project": "jari-stack",
+   "com.docker.compose.service": "n8n"
+  },
+  "Ports": [],
+  "NetworkSettings": {
+   "Networks": {
+    "ai-core": {
+     "IPAddress": "172.30.10.30"
+    }
+   }
+  }
+ },
+ {
+  "Id": "74656c656772000000000000",
+  "Names": [
+   "/telegram-bridge"
+  ],
+  "Image": "jari-mcp:latest",
+  "State": "running",
+  "Status": "Up 2 hours",
+  "Labels": {
+   "com.docker.compose.project": "jari-stack",
+   "com.docker.compose.service": "telegram-bridge"
+  },
+  "Ports": [],
+  "NetworkSettings": {
+   "Networks": {
+    "ai-core": {
+     "IPAddress": "172.30.10.62"
+    }
+   }
+  }
+ },
+ {
+  "Id": "7a65656b2d63000000000000",
+  "Names": [
+   "/zeek-core"
+  ],
+  "Image": "zeek/zeek:lts",
+  "State": "running",
+  "Status": "Up 2 hours",
+  "Labels": {
+   "com.docker.compose.project": "jari-stack",
+   "com.docker.compose.service": "zeek-core"
+  },
+  "Ports": [],
+  "NetworkSettings": {
+   "Networks": {}
+  }
+ },
+ {
+  "Id": "7a65656b2d65000000000000",
+  "Names": [
+   "/zeek-edge"
+  ],
+  "Image": "zeek/zeek:lts",
+  "State": "running",
+  "Status": "Up 2 hours",
+  "Labels": {
+   "com.docker.compose.project": "jari-stack",
+   "com.docker.compose.service": "zeek-edge"
+  },
+  "Ports": [],
+  "NetworkSettings": {
+   "Networks": {}
+  }
+ },
+ {
+  "Id": "7a65656b2d65000000000000",
+  "Names": [
+   "/zeek-egress"
+  ],
+  "Image": "zeek/zeek:lts",
+  "State": "running",
+  "Status": "Up 2 hours",
+  "Labels": {
+   "com.docker.compose.project": "jari-stack",
+   "com.docker.compose.service": "zeek-egress"
+  },
+  "Ports": [],
+  "NetworkSettings": {
+   "Networks": {}
+  }
+ }
+]

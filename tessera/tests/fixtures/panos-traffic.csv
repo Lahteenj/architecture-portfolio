@@ -1,0 +1,4 @@
+Receive Time,Type,Threat/Content Type,Source address,Destination address,Rule,Application,Source Zone,Destination Zone,Destination Port,IP Protocol,Action,Bytes,Threat/Content Name,Severity
+2026/12/13 11:46:08,TRAFFIC,end,192.168.1.20,192.0.2.44,allow-outbound,ssl,trust,untrust,443,tcp,allow,51234,,
+2026/12/13 11:42:08,TRAFFIC,deny,203.0.113.50,192.168.1.20,interzone-default,ssh,untrust,trust,22,tcp,deny,0,,
+2026/12/13 11:39:08,THREAT,vulnerability,203.0.113.77,192.168.1.10,allow-web,web-browsing,untrust,dmz,80,tcp,reset-both,0,Apache Log4j Remote Code Execution Vulnerability,critical

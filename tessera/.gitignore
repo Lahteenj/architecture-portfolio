@@ -1,0 +1,12 @@
+.env
+panos/*
+!panos/README.md
+__pycache__/
+*.py[cod]
+.pytest_cache/
+scans/*
+!scans/README.md
+inventory/*
+!inventory/README.md
+traces/*
+!traces/README.md

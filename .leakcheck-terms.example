@@ -1,0 +1,3 @@
+# Copy to .leakcheck-terms (git-ignored) and list words that must never appear in this repo:
+# home hostnames, employer and customer names, street address, phone number, private e-mail, usernames.
+# One per line. Case-insensitive.

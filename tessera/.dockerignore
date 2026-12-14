@@ -1,0 +1,10 @@
+.git
+.env
+panos
+tests
+docs
+__pycache__
+.pytest_cache
+scans
+scripts
+inventory

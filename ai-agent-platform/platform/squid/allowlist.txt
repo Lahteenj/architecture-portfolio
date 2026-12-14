@@ -1,0 +1,42 @@
+# One domain per line. A leading dot also matches subdomains.
+# Add a line, then:  docker compose restart egress-proxy
+# Find what was blocked:  .\scripts\egress-log.ps1 -Denied
+
+# Ollama model pulls (registry + blob CDN)
+registry.ollama.ai
+.r2.cloudflarestorage.com
+
+# n8n templates and community nodes
+.n8n.io
+registry.npmjs.org
+
+# Open WebUI / Hugging Face model downloads (uncomment if needed)
+#.huggingface.co
+#.hf.co
+
+# Signal comms agent (signal-api, --profile signal)
+.signal.org
+
+# Telegram comms agent (telegram-bridge, --profile telegram)
+api.telegram.org
+
+# News agent (telegram-bridge, /news and 07:00 digest). Feed list: jari-mcp src/jari_mcp/news_feeds.yaml
+feeds.yle.fi
+# feeds.yle.fi redirects to yle.fi (exact host, not subdomains)
+yle.fi
+www.hs.fi
+g1.globo.com
+feeds.folha.uol.com.br
+agenciabrasil.ebc.com.br
+feeds.bbci.co.uk
+www.theguardian.com
+www.bleepingcomputer.com
+therecord.media
+krebsonsecurity.com
+
+# Tessera threat-intel updater (tessera-intel, 172.30.10.71): public feeds, every 6 h
+urlhaus.abuse.ch
+threatfox.abuse.ch
+feodotracker.abuse.ch
+www.spamhaus.org
+www.cisa.gov

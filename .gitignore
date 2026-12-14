@@ -1,0 +1,15 @@
+# Secrets and private material - never commit
+.env
+*.env
+!*.env.example
+.leakcheck-terms
+*map*.json
+private/
+*.key
+*.pem
+*.pfx
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/

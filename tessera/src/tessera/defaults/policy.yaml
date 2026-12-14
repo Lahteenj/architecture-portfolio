@@ -1,0 +1,20 @@
+# Tessera segmentation policy. OBSERVE mode: Tessera reports, it does not block.
+# A flow is "allowed" if any rule matches, otherwise it is a "violation".
+# Selectors: a tag (e.g. ai-model), tag:<t>, zone:<network>, name:<container>, internet, host, *
+# ports: list of destination ports, or "*".
+mode: observe
+rules:
+  - {name: browser-to-edge,   from: host,            to: ingress-gateway, ports: [3000, 5678, 11434, 8811, 8090, 8088]}
+  - {name: tessera-via-edge,  from: ingress-gateway, to: security-tooling, ports: [8080]}
+  - {name: tessera-docker-ro, from: security-tooling, to: docker-api-ro,  ports: [2375]}
+  - {name: tessera-local-ai,  from: security-tooling, to: ai-model,       ports: [11434]}
+  - {name: ui-via-edge,       from: ingress-gateway, to: ui,             ports: [8080, 5678]}
+  - {name: api-via-edge,      from: ingress-gateway, to: ai-model,       ports: [11434]}
+  - {name: mcp-via-edge,      from: ingress-gateway, to: mcp-gateway,    ports: [8811]}
+  - {name: signal-via-edge,   from: ingress-gateway, to: comms-transport, ports: [8080]}
+  - {name: models-for-clients, from: ai-client,      to: ai-model,       ports: [11434]}
+  - {name: agents-to-uis,     from: agent-runtime,   to: ui,             ports: [8080, 5678]}
+  - {name: bridges-to-uis,    from: comms-agent,     to: ui,             ports: [8080, 5678]}
+  - {name: all-out-via-proxy, from: "*",             to: egress-gateway, ports: [3128]}
+  - {name: proxy-to-internet, from: egress-gateway,  to: internet,       ports: [80, 443]}
+  - {name: bridge-to-signal,  from: comms-agent,     to: comms-transport, ports: [8080]}

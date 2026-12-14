@@ -1,0 +1,16 @@
+name: news
+role: worker            # a model with NO tools, NO data access, NO delegation (enforced by registry.py)
+owner: jari
+description: News briefing. Finland, Brazil and global headlines from a fixed feed list, sorted by category, summarised in English.
+model: gpt-oss:20b
+data_class: public
+sources: news_feeds.yaml   # fetched by code through the egress proxy; the model never chooses a URL
+channels: [telegram, local]
+triggers: [daily_digest, on_command]
+controls:
+  - fixed_feed_list          # code fetches only listed feeds; every domain is on the Squid allowlist
+  - no_tools                 # a poisoned article has nothing to misuse
+  - links_from_code          # model returns id/category/importance/summary; titles and links come from code by id
+  - url_stripping            # URLs removed from model text
+  - fixed_categories         # anything else becomes "Other"
+  - input_cleaning           # size caps, HTML and control characters stripped

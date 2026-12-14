@@ -1,0 +1,95 @@
+# Tessera joins the jari-stack platform. Start jari-stack first (it creates the ai-core network).
+#   start-tessera.cmd      build + start, then add the :8088 route on the jari-stack edge proxy
+#   UI: http://localhost:8088
+name: tessera
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  read_only: true
+  logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
+
+services:
+  # Read-only Docker Engine API. Only GET on containers, networks and events; everything else 403.
+  # It is the ONLY thing that touches docker.sock, and it sits on a private network with Tessera alone.
+  docker-ro:
+    <<: *hardening
+    image: tecnativa/docker-socket-proxy:${SOCKET_PROXY_TAG:-latest}
+    container_name: tessera-docker-ro
+    cap_drop: []            # haproxy in this image needs its defaults; still no-new-privileges + read-only
+    environment:
+      CONTAINERS: 1
+      NETWORKS: 1
+      EVENTS: 1
+      POST: 0
+      PING: 1
+      INFO: 0
+      IMAGES: 0
+      VOLUMES: 0
+      EXEC: 0
+      SERVICES: 0
+      TASKS: 0
+      SECRETS: 0
+      CONFIGS: 0
+      SYSTEM: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    tmpfs: [/run, /tmp, /var/lib/haproxy]
+    networks: [tessera-ctl]
+
+  tessera:
+    <<: *hardening
+    build: .
+    image: tessera:latest
+    container_name: tessera
+    depends_on: [docker-ro]
+    environment:
+      TESSERA_DOCKER_URL: http://docker-ro:2375
+      TESSERA_ALLOWED_HOSTS: localhost:8088,127.0.0.1:8088
+      TESSERA_WINDOW_HOURS: "24"
+      TESSERA_HOST_IPS: ${HOST_IPS:-172.30.20.128}   # Docker Desktop: host traffic arrives from the ip_range start
+      TESSERA_HOST_LAN_IP: ${HOST_LAN_IP:-}          # this laptop's LAN address as the firewall sees it (optional)
+      TZ: ${TZ:-UTC}                       # Palo Alto export times are firewall local time
+    volumes:
+      - ${JARI_STACK_DIR:-../jari-stack}/logs:/logs:ro      # Zeek + Squid
+      - ${PANOS_DIR:-./panos}:/panos:ro                     # Palo Alto CSV exports / syslog files
+      - tessera-config:/config                              # tag rules + policy (edited in the UI)
+      - tessera-data:/data                                  # IP history
+      - tessera-intel:/intel:ro                             # threat feeds (written by tessera-intel only)
+      - ./scans:/scans:ro                                   # Trivy reports (scripts/scan-images.cmd)
+      - ./traces:/traces:ro                                 # path probe in WSL (probe/install-probe.ps1)
+      - ./inventory:/inventory:ro                           # Azure export (scripts/export-azure.cmd)
+    tmpfs: [/tmp]
+    networks:
+      ai-core: { ipv4_address: 172.30.10.70 }   # reached only by the jari-stack edge proxy
+      tessera-ctl: {}
+
+  # The ONLY Tessera component with internet: downloads public threat feeds through the jari-stack
+  # egress proxy (Squid allowlist) every 6 h and writes plain files. The viewer above never goes online.
+  intel:
+    <<: *hardening
+    build: .
+    image: tessera:latest
+    container_name: tessera-intel
+    entrypoint: ["tessera-intel"]
+    environment:
+      HTTPS_PROXY: http://egress-proxy:3128
+      TESSERA_INTEL_DIR: /intel
+      TESSERA_INTEL_EVERY_HOURS: "6"
+    volumes:
+      - tessera-intel:/intel
+    tmpfs: [/tmp]
+    networks:
+      ai-core: { ipv4_address: 172.30.10.71 }
+
+networks:
+  ai-core:
+    external: true              # internal: true, no route out - Tessera needs no internet at all
+  tessera-ctl:
+    internal: true              # Tessera <-> read-only Docker API, nothing else
+
+volumes:
+  tessera-config:
+  tessera-data:
+  tessera-intel:

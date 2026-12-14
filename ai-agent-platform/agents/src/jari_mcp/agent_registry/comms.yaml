@@ -1,0 +1,10 @@
+name: comms
+role: gateway
+owner: jari
+description: Chat gateway (Telegram, Signal) (deterministic code, no model). Sender allowlist, rate limit, redaction, kill switch.
+model: none
+data_class: internal
+channels: [telegram, signal]
+triggers: [on_message, daily_digest]
+routes_to: manager
+controls: [sender_allowlist, rate_limit_per_hour, outbound_redaction, kill_switch, audit]
