@@ -16,7 +16,7 @@ session. WSL is used rather than a container because Docker Desktop's network do
   DNS (no WHOIS port 43 needed) and cached for a week in `traces/asn-cache.json`.
 
 * `tessera_probe.py`: the probe. Standard library only; uses `traceroute` (TCP mode).
-* `targets.json`: what to check, with `port` per target (default 443). Edit freely; it is re-read every minute. Up to 20 targets.
+* `targets.json`: the starting list, copied to `..\targets\targets.json` on first start; after that, add and remove targets in Tessera (**Paths → Manage targets**). Each target has with `port` per target (default 443) and `hops`: `icmp` (default, per-hop probes as ICMP echo with expiring TTL) or `tcp` (strictly TCP only). Edit freely; it is re-read every minute. Up to 20 targets.
 * `install-probe.ps1`: installs traceroute in WSL, does one test round, and registers the scheduled
   task **Tessera path probe** (at logon, no window, restarts if it stops). `-Uninstall` removes it.
 

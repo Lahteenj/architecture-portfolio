@@ -59,6 +59,7 @@ services:
       - tessera-intel:/intel:ro                             # threat feeds (written by tessera-intel only)
       - ./scans:/scans:ro                                   # Trivy reports (scripts/scan-images.cmd)
       - ./traces:/traces:ro                                 # path probe in WSL (probe/install-probe.ps1)
+      - ./targets:/targets                                  # probe targets, edited in the Paths tab (validated twice)
       - ./inventory:/inventory:ro                           # Azure export (scripts/export-azure.cmd)
     tmpfs: [/tmp]
     networks:

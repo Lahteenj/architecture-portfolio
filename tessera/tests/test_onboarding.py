@@ -182,3 +182,36 @@ def test_paths_events_and_redundancy(tmp_path):
     down = [e for e in ev if e["severity"] == "high"]
     assert len(down) == 1 and "Telegram" in down[0]["title"] and "203.0.113.11" in down[0]["detail"]
     assert any("Route to GitHub changed" in e["title"] for e in ev)
+
+
+def test_fault_is_where_the_excess_persists():
+    from tessera.sources.paths import locate_fault
+    def minute(extra_at=None, extra=0.0, loss_at=None):
+        hops = [[1, "a", 1.0, 0], [2, "b", 3.0, 0], [3, None, None, 100], [4, "d", 9.0, 0], [5, "e", 12.0, 0], [6, "f", 14.0, 0]]
+        for h in hops:
+            if extra_at and h[0] >= extra_at[0] and h[0] <= extra_at[1] and h[2] is not None:
+                h[2] += extra
+            if loss_at and h[0] >= loss_at and h[1]:
+                h[3] = 40
+        return hops
+    base = [minute() for _ in range(40)]
+    assert locate_fault(base + [minute()] * 3)["state"] == "ok"
+    f = locate_fault(base + [minute(extra_at=(4, 6), extra=30)] * 3)          # rises at 4, carried to 6
+    assert f["state"] == "fault" and f["ttl"] == 4 and f["kind"] == "latency"
+    assert locate_fault(base + [minute(extra_at=(4, 4), extra=40)] * 3)["state"] == "ok"   # slow router only
+    f = locate_fault(base + [minute(loss_at=5)] * 3)
+    assert f["state"] == "fault" and f["kind"] == "loss" and f["ttl"] == 5
+    assert locate_fault(base[:10])["state"] == "learning"
+
+
+def test_probe_targets_validation_and_save(tmp_path):
+    from tessera.sources import targets as T
+    ok = T.validate([{"name": "Microsoft 365", "host": "Outlook.Office365.com.", "port": "443"}, {"name": "dns", "host": "9.9.9.9", "hops": "TCP"}])
+    assert ok[0] == {"name": "Microsoft 365", "host": "outlook.office365.com", "port": 443, "hops": "icmp"} and ok[1]["hops"] == "tcp"
+    for bad in ([{"name": "x", "host": "-p 1 x"}], [{"name": "x", "host": "a b"}], [{"name": "x", "host": "a.b", "port": 0}],
+                [{"name": "x", "host": "a.b"}, {"name": "X", "host": "c.d"}], [{"name": "x;rm", "host": "a.b"}],
+                [{"name": f"t{i}", "host": "a.b"} for i in range(21)], {"name": "x"}):
+        with pytest.raises(ValueError):
+            T.validate(bad)
+    T.save(tmp_path, ok)
+    assert T.load(tmp_path) == ok

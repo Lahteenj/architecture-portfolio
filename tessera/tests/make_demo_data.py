@@ -93,8 +93,50 @@ def main(out: Path) -> None:
 
     sys.path.insert(0, str(HERE))
     import make_paths_fixture
-    (traces / "latest.json").write_text(json.dumps(make_paths_fixture.build()))
+    latest = make_paths_fixture.build()
+    write_path_history(traces, latest, now)
+    (traces / "latest.json").write_text(json.dumps(latest))
     print(f"demo lab written to {out}")
+
+
+def write_path_history(traces: Path, latest: dict, now: float) -> None:
+    """24 h of minute checks, per-hop stats and 30-minute traces, with two staged incidents:
+    GitHub: from 12 minutes ago latency rises at the transit hop and stays raised to the destination (blame it).
+    Google: one router answers slowly, but the hops after it are normal (do not blame it)."""
+    day = time.strftime("%Y%m%d", time.localtime(now))
+    hist, hops, routes = [], [], []
+    for m in range(24 * 60, -1, -1):
+        ts = now - m * 60
+        row, minute_hops = [], []
+        for t in latest["targets"]:
+            path = t["path"]["hops"]
+            out, cum = [], 0.0
+            for h in path:
+                base = h["addrs"][0]["rtt_ms"] if h["addrs"] else None
+                if base is None:
+                    out.append([h["ttl"], None, None, 100]); continue
+                extra = 0.0
+                if t["name"] == "GitHub" and m < 12 and h["ttl"] >= 5:
+                    extra = 38.0                                   # real problem, carried downstream
+                if t["name"] == "Google DNS" and h["ttl"] == 4 and m < 15:
+                    extra = 45.0                                   # slow router, not a path problem
+                rtt = base + extra + random.random() * 1.5
+                out.append([h["ttl"], h["addrs"][0]["ip"], round(rtt, 2), 0])
+            if not t["up"] and m < 5:
+                out = out[:5] + [[x[0], None, None, 100] for x in out[5:]]
+            minute_hops.append({"ts": round(ts), "name": t["name"], "h": out})
+            dest = out[-1][2] if out and out[-1][2] is not None else round(t["rtt_ms"] or 38.0 + random.random(), 2)
+            t["hops_now"] = out
+            row.append([t["name"], dest if (t["up"] or m >= 5) else None, 0 if (t["up"] or m >= 5) else 100])
+        hist.append({"ts": round(ts), "r": row})
+        hops += minute_hops
+        if m % 30 == 0:
+            for t in latest["targets"]:
+                p = t["prev_path"] if (t.get("prev_path") and m > 37) else t["path"]
+                routes.append({"ts": round(ts), "name": t["name"], "hops": p["hops"], "links": p.get("links", []),
+                               "flows": 6, "port": 443})
+    for name, rows in (("history", hist), ("hops", hops), ("routes", routes)):
+        (traces / f"{name}-{day}.jsonl").write_text("\n".join(json.dumps(r, separators=(",", ":")) for r in rows) + "\n")
 
 
 if __name__ == "__main__":

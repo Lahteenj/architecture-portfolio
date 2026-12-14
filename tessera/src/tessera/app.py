@@ -8,6 +8,8 @@ Browser-facing hardening (the UI runs on localhost, which a malicious web page c
 - Writes are limited to the tag rules and policy files, validated before saving
 """
 import asyncio
+import json
+import logging
 import os
 import time
 from contextlib import asynccontextmanager
@@ -19,11 +21,14 @@ from fastapi.staticfiles import StaticFiles
 
 from tessera import __version__, advisor, model, onboarding, routes
 from tessera.intel import Intel
-from tessera.sources.paths import read_paths
+from tessera.sources.paths import read_history, read_paths
+from tessera.sources import targets as probe_targets
 from tessera.config import (ALLOWED_HOSTS, CONFIG_DIR, HOST_LAN_IP, INTEL_DIR, INVENTORY_DIR, LOGS_DIR, OLLAMA_MODEL, OLLAMA_URL, PANOS_DIR,
-                            POLL_SECONDS, SCANS_DIR, TRACES_DIR,
+                            POLL_SECONDS, SCANS_DIR, TARGETS_DIR, TRACES_DIR,
                             WINDOW_HOURS)
 from tessera.inventory import Inventory
+
+log = logging.getLogger("tessera")
 from tessera.sources import azure, panos, panos_config, squid, trivy, zeek
 
 STATIC = Path(__file__).with_name("static")
@@ -135,6 +140,35 @@ def get_snapshot(hours: int = WINDOW_HOURS) -> JSONResponse:
         return JSONResponse(snapshot(hours))
     except ValueError as e:  # broken rules/policy file: say so instead of a blank map
         raise HTTPException(422, f"Configuration error: {e}")
+
+
+@app.get("/api/paths/history")
+def paths_history(name: str, hours: float = 24) -> JSONResponse:
+    """Every full trace and per-hop stats for one probe target: the timeline hover replays them."""
+    return JSONResponse(read_history(TRACES_DIR, name[:40], hours))
+
+
+@app.get("/api/paths/targets")
+def get_targets() -> JSONResponse:
+    return JSONResponse({"targets": probe_targets.load(TARGETS_DIR), "max": probe_targets.MAX_TARGETS})
+
+
+@app.put("/api/paths/targets")
+async def put_targets(request: Request) -> dict:
+    """Replace the probe's target list. Guarded like every change (header + origin); validated strictly."""
+    body = await request.body()
+    if len(body) > 20_000:
+        raise HTTPException(413, "Too large")
+    try:
+        targets = probe_targets.validate(json.loads(body.decode("utf-8")))
+    except (ValueError, UnicodeDecodeError) as e:
+        raise HTTPException(422, f"Not saved: {e}")
+    try:
+        probe_targets.save(TARGETS_DIR, targets)
+    except OSError as e:
+        raise HTTPException(503, f"Not saved: targets folder not writable ({type(e).__name__})")
+    log.info("probe targets changed: %s", ", ".join(t["name"] for t in targets))
+    return {"saved": len(targets)}
 
 
 @app.get("/api/config/{kind}")

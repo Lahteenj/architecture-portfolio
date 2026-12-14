@@ -24,3 +24,4 @@ OLLAMA_MODEL = os.environ.get("TESSERA_OLLAMA_MODEL", "gpt-oss:20b")
 # The Docker host's own LAN address (as the firewall sees it), so its firewall traffic joins the "host" node.
 HOST_LAN_IP = os.environ.get("TESSERA_HOST_LAN_IP", "").strip()
 TRACES_DIR = Path(os.environ.get("TESSERA_TRACES_DIR", "/traces"))              # path probe output (WSL), mounted :ro
+TARGETS_DIR = Path(os.environ.get("TESSERA_TARGETS_DIR", "/targets"))           # probe targets, edited in the Paths tab (rw)

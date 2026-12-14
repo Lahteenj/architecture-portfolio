@@ -555,22 +555,55 @@ function renderPerimeter() {
   renderFwConfig();
 }
 
-function spark(hist) {
+function spark(hist, name = "", changes = []) {
   if (!hist?.length) return "";
-  const W = 260, H = 44, vals = hist.map((h) => h[1]).filter((v) => v != null), max = Math.max(5, ...vals) * 1.15;
+  const W = 600, H = 44, vals = hist.map((h) => h[1]).filter((v) => v != null), max = Math.max(5, ...vals) * 1.15;
   const x = (i) => (W * i / Math.max(1, hist.length - 1)).toFixed(1), y = (v) => (H - 3 - (H - 6) * v / max).toFixed(1);
   let d = "", pen = false;
   hist.forEach((h, i) => { if (h[1] == null) { pen = false; return; } d += `${pen ? "L" : "M"}${x(i)},${y(h[1])}`; pen = true; });
   const lost = hist.map((h, i) => h[2] >= 100 ? `<rect x="${x(i) - 1}" y="0" width="3" height="${H}" class="lost"/>` : h[2] > 0 ? `<rect x="${x(i) - 1}" y="${H - 6}" width="3" height="6" class="partial"/>` : "").join("");
-  return `<svg class="pspark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${lost}<path d="${d}"/></svg>`;
+  // time axis: a tick every 6 hours of local time, and a stronger line with the date where the day changes
+  const n = hist.length, step = (hist[n - 1][0] - hist[0][0]) > 8 * 3600 ? 6 : 1;
+  const ticks = [];
+  const d0 = new Date(hist[0][0] * 1000); d0.setMinutes(0, 0, 0);
+  for (let t = d0.getTime() / 1000 + 3600; t <= hist[n - 1][0]; t += 3600) {
+    const h = new Date(t * 1000).getHours();
+    if (h % step) continue;
+    const i = hist.findIndex((p) => p[0] >= t);
+    if (i > 0) ticks.push({ i, t, day: h === 0 });
+  }
+  const tickLines = ticks.map((k) => `<line class="tick${k.day ? " day" : ""}" x1="${x(k.i)}" x2="${x(k.i)}" y1="0" y2="${H}"/>`).join("");
+  const tickLabels = ticks.map((k) => {
+    const dt = new Date(k.t * 1000);
+    const txt = k.day ? dt.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "numeric" }) : dt.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+    return `<span class="${k.day ? "day" : ""}" style="left:${(100 * k.i / Math.max(1, n - 1)).toFixed(2)}%">${txt}</span>`;
+  }).join("");
+  const marks = (changes || []).filter((c) => c >= hist[0][0] && c <= hist[n - 1][0] + 300).map((c) => {
+    const i = Math.max(0, hist.findIndex((p) => p[0] >= c));
+    const at = new Date(c * 1000).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" });
+    return `<i class="rchange" style="left:${(100 * i / Math.max(1, n - 1)).toFixed(2)}%" title="route changed ${at}: hover the line just after it to see the new route"></i>`;
+  }).join("");
+  return `<div class="sparkwrap"><div class="sparkmarks">${marks}</div><svg class="pspark" data-name="${esc(name)}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${tickLines}${lost}<path d="${d}"/><line class="cur" x1="-5" x2="-5" y1="0" y2="${H}"/></svg><div class="sparktip"></div><div class="sparkaxis">${tickLabels}</div>
+    <div class="sparklegend"><span><i class="lg-line"></i>response time (TCP handshake to the service)</span><span><i class="lg-partial"></i>some checks lost</span><span><i class="lg-lost"></i>no answer at all</span><span><i class="lg-day"></i>midnight</span><span><i class="rchange lg"></i>route changed</span></div></div>`;
 }
 
 /* Route drawing: one router icon per address, columns per hop. Links come from the probe's fixed-flow
    rounds (observed, not guessed): thin solid = used in the latest trace (thicker = more flows),
    dotted = not active (through a silent router, a route that left, link not observed, target not reached). */
-const RTR = { col: 136, row: 76, top: 26, icon: 17 };
-function hopGraph(t) {
-  const path = t.path || {}, hops = path.hops || [];
+const RTR = { col: 136, row: 76, top: 46, icon: 17 };
+// who runs this address: private ranges named here, public ones from the probe's AS lookup
+function ownerOf(ip, a = {}) {
+  if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip)) return { key: "lan", label: "Your network" };
+  if (/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(ip)) return { key: "cgnat", label: "Carrier NAT" };
+  if (a.asn) return { key: `as${a.asn}`, label: `AS${a.asn} ${a.org || ""}`.trim() };
+  return null;
+}
+function hopGraph(t, view = null) {
+  const path = (view ? view.path : t.path) || {}, hops = path.hops || [];
+  const statsRows = view ? view.stats : t.hops_now, fault = view ? null : (t.fault?.state === "fault" ? t.fault : null);
+  const S = {};                                   // per-router latency and loss from the minute checks
+  for (const [ttl, router, rtt, loss] of statsRows || []) S[router || `*${ttl}`] = { rtt, loss };
+  const up = view ? view.up : t.up;
   if (!hops.length) return `<div class="hint">${path.error ? "trace failed: " + esc(path.error) : "no trace yet"}</div>`;
   const pos = {}, nodes = [], cols = [];
   const place = (key, col, kind, label, sub, tip = "") => {
@@ -583,22 +616,29 @@ function hopGraph(t) {
   const answering = hops.filter((h) => h.addrs.length), lastTtl = answering.length ? answering[answering.length - 1].ttl : 0;
   place("src", 0, "src", state.snap.paths.probe || "probe", "WSL");
   for (const h of hops) {
-    if (!h.addrs.length) { place(`*${h.ttl}`, h.ttl, "silent", "* * *", "no reply"); continue; }
+    if (!h.addrs.length) { place(`*${h.ttl}`, h.ttl, h.ttl < lastTtl ? "silent fwd" : "silent", "* * *", h.ttl < lastTtl ? "silent, forwarding" : "no reply"); continue; }
     for (const a of h.addrs) {
-      const kind = a.ip === t.ip ? "target" : !t.up && h.ttl === lastTtl ? "breaks" : h.addrs.length > 1 ? "multi" : "router";
-      place(a.ip, h.ttl, kind, a.ip, [a.rtt_ms != null ? a.rtt_ms + " ms" : "", a.org || a.name].filter(Boolean).join(" · "),
+      const isFault = fault && fault.router === a.ip;
+      const kind = isFault ? "fault" : a.ip === t.ip ? "target" : !up && h.ttl === lastTtl ? "breaks" : h.addrs.length > 1 ? "multi" : "router";
+      const st = S[a.ip], rtt = st?.rtt ?? a.rtt_ms;
+      place(a.ip, h.ttl, kind, a.ip, [rtt != null ? (+rtt).toFixed(1) + " ms" : "", st && st.loss > 0 ? st.loss + "% loss" : "", a.org || a.name].filter(Boolean).join(" · "),
         [a.asn ? `AS${a.asn} ${a.org || ""}` : "", a.name].filter(Boolean).join(" · "));
     }
   }
-  const gone = new Set(t.gone || []);
-  for (const h of (t.prev_path?.hops || [])) for (const a of h.addrs) if (gone.has(a.ip)) place(a.ip, h.ttl, "gone", a.ip, "left the path");
+  const gone = new Set(view ? [] : t.gone || []);
+  if (!view) for (const h of (t.prev_path?.hops || [])) for (const a of h.addrs) if (gone.has(a.ip)) place(a.ip, h.ttl, "gone", a.ip, "left the path");
   const lines = [];
   const seen = new Set(), maxF = Math.max(1, ...(path.links || []).map((l) => l.flows));
+  // a router that stays silent still forwards the traffic if a later hop answers: draw it as active (inferred)
+  const lastAnswer = answering.length ? answering[answering.length - 1].ttl : 0;
   for (const l of path.links || []) {
     if (!pos[l.from] || !pos[l.to]) continue;
     seen.add(l.to);
     const quiet = l.from.startsWith("*") || l.to.startsWith("*");
-    lines.push({ a: l.from, b: l.to, cls: quiet ? "idle" : "live", w: 1 + 1.6 * l.flows / maxF, title: `${l.flows} of ${path.flows || "?"} flows` });
+    const silentTtl = Math.max(...[l.from, l.to].filter((k) => k.startsWith("*")).map((k) => +k.slice(1)));
+    const forwarded = quiet && silentTtl < lastAnswer;
+    lines.push({ a: l.from, b: l.to, cls: !quiet ? "live" : forwarded ? "inferred" : "idle", w: 1 + 1.6 * l.flows / maxF,
+                 title: forwarded ? `router does not answer probes, but later hops do: it forwards this traffic (${l.flows} of ${path.flows || "?"} flows)` : `${l.flows} of ${path.flows || "?"} flows` });
   }
   // routers found only by the classic round, or data without links: the link is not observed -> dotted
   for (let c = 1; c < cols.length; c++) for (const k of cols[c] || []) {
@@ -607,23 +647,60 @@ function hopGraph(t) {
     for (const p of (cols[c - 1] || []).filter((p) => nodes.find((x) => x.key === p).kind !== "gone")) lines.push({ a: p, b: k, cls: "idle", w: 1, title: "link not observed" });
   }
   const live = new Set(lines.filter((l) => l.cls === "live").flatMap((l) => [l.a, l.b]));
-  for (const l of t.prev_path?.links || []) if (pos[l.from] && pos[l.to] && (gone.has(l.from) || gone.has(l.to))) lines.push({ a: l.from, b: l.to, cls: "old", w: 1, title: "previous route" });
+  if (!view) for (const l of t.prev_path?.links || []) if (pos[l.from] && pos[l.to] && (gone.has(l.from) || gone.has(l.to))) lines.push({ a: l.from, b: l.to, cls: "old", w: 1, title: "previous route" });
+  // latency added by each link: router rtt minus the rtt of the router before it (the laptop counts as 0)
+  const rttOf = (k) => k === "src" ? 0 : S[k]?.rtt ?? null;
+  for (const l of lines) {
+    if (l.cls !== "live") continue;
+    const a = rttOf(l.a), b = rttOf(l.b);
+    if (a != null && b != null) l.delta = b - a;
+  }
+  const bigD = Math.max(5, ...lines.filter((l) => l.delta != null).map((l) => l.delta));
   let W = 70 + (cols.length - 1) * RTR.col + 90;
-  if (!t.up) {
+  if (!up) {
     const c = cols.length; place("__target", c, "down", t.ip || t.host, "not reached");
     for (const k of cols[c - 1] || []) lines.push({ a: k, b: "__target", cls: "lost", w: 1.2, title: "no answer from here on" });
     W += RTR.col;
   }
   const H = RTR.top + 28 + Math.max(...cols.map((c) => (c || []).length)) * RTR.row;
+  const mid = (l) => { const p = pos[l.a], q = pos[l.b]; return { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 - 5 }; };
+  const deltaLabel = (l) => {
+    if (l.delta == null) return "";
+    const m = mid(l), hot = fault && l.b === fault.router, big = l.delta >= bigD && l.delta >= 5;
+    const txt = l.delta < 0.5 ? "≈0" : `+${l.delta.toFixed(l.delta < 10 ? 1 : 0)} ms`;
+    return `<text class="dl${hot ? " hot" : big ? " big" : ""}" x="${m.x}" y="${m.y}"><title>latency added between these two routers (from the minute checks)</title>${txt}</text>`;
+  };
   const curve = (l) => { const p = pos[l.a], q = pos[l.b], mx = (p.x + q.x) / 2; return `M${p.x + 20},${p.y}C${mx},${p.y} ${mx},${q.y} ${q.x - 20},${q.y}`; };
-  const ttl = cols.map((c, i) => `<text class="ttl${(c || []).length > 1 ? " multi" : ""}" x="${70 + i * RTR.col}" y="14">${i === 0 ? "" : i + ((c || []).length > 1 ? ` · ${c.length} paths` : "")}</text>`).join("");
+  // provider bands: consecutive hops run by the same operator share one band with its AS and name
+  const colOwner = cols.map((c, i) => {
+    if (i === 0) return { key: "lan", label: "Your network" };
+    const h = hops.find((x) => x.ttl === i);
+    const owners = (h?.addrs || []).map((a) => ownerOf(a.ip, a)).filter(Boolean);
+    return owners[0] || null;
+  });
+  for (let i = 1; i < colOwner.length; i++)          // a silent hop between two hops of one operator belongs to it
+    if (!colOwner[i] && colOwner[i - 1] && colOwner.slice(i + 1).find(Boolean)?.key === colOwner[i - 1].key) colOwner[i] = colOwner[i - 1];
+  const bands = [];
+  colOwner.forEach((o, i) => {
+    if (!o) return;
+    const last = bands[bands.length - 1];
+    if (last && last.key === o.key && last.to === i - 1) last.to = i; else bands.push({ ...o, from: i, to: i });
+  });
+  const bandSvg = bands.map((b, k) => {
+    const x0 = 70 + b.from * RTR.col - RTR.col / 2 + 4, x1 = 70 + b.to * RTR.col + RTR.col / 2 - 4;
+    return `<g class="asband ${b.key === "lan" ? "lan" : k % 2 ? "odd" : "even"}"><rect x="${x0}" y="4" width="${x1 - x0}" height="${H - 8}" rx="10"/>
+      <text x="${(x0 + x1) / 2}" y="18"><title>${esc(b.label)}</title>${esc(b.label.length > (b.to - b.from + 1) * 18 ? b.label.slice(0, (b.to - b.from + 1) * 18 - 1) + "…" : b.label)}</text></g>`;
+  }).join("");
+  const ttl = cols.map((c, i) => `<text class="ttl${(c || []).length > 1 ? " multi" : ""}" x="${70 + i * RTR.col}" y="36">${i === 0 ? "" : i + ((c || []).length > 1 ? ` · ${c.length} paths` : "")}</text>`).join("");
   const short = (s, n) => s.length > n ? s.slice(0, n - 1) + "…" : s;
   const icon = (n) => `<g class="rt ${n.kind}${live.has(n.key) ? " on" : ""}" transform="translate(${n.x},${n.y})"><title>${esc(n.label)}${n.sub ? " · " + esc(n.sub) : ""}${n.tip ? "\n" + esc(n.tip) : ""}</title>
     <use href="${n.kind === "src" ? "#ico-laptop" : "#ico-router"}" x="-20" y="-14" width="40" height="28"/>
     <text class="ip" y="30">${esc(short(n.label, 20))}</text><text class="sub" y="43">${esc(short(n.sub || "", 24))}</text></g>`;
-  return `<div class="routewrap"><svg class="route" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${ttl}
-    ${lines.map((l) => `<path class="ln ${l.cls}" d="${curve(l)}" stroke-width="${l.w.toFixed(1)}"><title>${esc(l.title)}</title></path>`).join("")}
-    ${nodes.map(icon).join("")}</svg></div>`;
+  return `<div class="routewrap"><svg class="route" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${bandSvg}${ttl}
+    ${lines.map((l) => `<path class="ln ${l.cls}${fault && l.b === fault.router ? " hot" : ""}" d="${curve(l)}" stroke-width="${l.w.toFixed(1)}"><title>${esc(l.title)}</title></path>`).join("")}
+    ${lines.map(deltaLabel).join("")}
+    ${nodes.map(icon).join("")}
+    ${fault && pos[fault.router] ? `<text class="faultlbl" x="${pos[fault.router].x}" y="${pos[fault.router].y - 22}">problem starts here</text>` : ""}</svg></div>`;
 }
 
 function renderPaths() {
@@ -632,19 +709,111 @@ function renderPaths() {
     $("#pathgrid").innerHTML = `<div class="hint">No path data yet. Install the probe: <code>C:\dev\tessera\probe\install-probe.ps1</code> (see probe\README.md).</div>`; return;
   }
   $("#pathshint").innerHTML = (P.stale ? `<span class="pill violation">probe silent for ${Math.round(P.age / 60)} min</span> ` : `last check ${P.age}s ago · `) +
-    "TCP handshake to each service's port every minute (like SolarWinds NetPath: no ping or traceroute opened outbound); route traced with TCP every 30 min and on every up/down change. Solid line = link used now (thicker = more flows), dotted = not active.";
-  const order = [...P.targets].sort((a, b) => a.up - b.up);
+    "Service checked with a TCP handshake every minute; every hop measured with probes that expire exactly there (ICMP by default, TCP-only per target). Bands = network operator (AS). Solid = link carrying traffic (thicker = more flows), faint solid = silent router that still forwards, dotted = not active.";
+  const order = [...P.targets].sort((a, b) => a.up - b.up || (b.fault?.state === "fault") - (a.fault?.state === "fault"));
   $("#pathgrid").innerHTML = order.map((t) => {
-    const st = !t.up ? "down" : t.loss > 0 ? "degraded" : "up";
-    const label = { down: `DOWN${t.down_since ? " since " + fmtTime(t.down_since) : ""}`, degraded: `${t.loss}% loss`, up: "reachable" }[st];
+    const f = t.fault || {};
+    const st = !t.up ? "down" : t.loss > 0 || f.state === "fault" ? "degraded" : "up";
+    const label = { down: `DOWN${t.down_since ? " since " + fmtTime(t.down_since) : ""}`, degraded: t.loss > 0 ? `${t.loss}% loss` : "slower than usual", up: "reachable" }[st];
+    const banner = f.state === "fault" && t.up
+      ? `<div class="faultbar">Problem starts at <b>hop ${f.ttl}</b> (${esc(f.router || "no reply")}): ${f.kind === "latency" ? `+${f.excess_ms} ms over its usual ${f.usual_ms} ms` : `${f.loss_pct}% loss, usually ${f.usual_loss}%`}, and it carries on to the destination.</div>`
+      : f.state === "learning" ? `<div class="pmeta">Learning what is normal for each hop (${f.samples} of ${33} minutes)…</div>` : "";
     return `<div class="pcard ${st}">
       <div class="phead"><i class="pdot ${st}"></i><div><h4>${esc(t.name)}</h4><div class="meta">${esc(t.host)}${t.ip && t.ip !== t.host ? " · " + esc(t.ip) : ""} · ${(t.method || "icmp").toUpperCase()}${t.port ? " " + t.port : ""}${t.refused ? ' · <span title="the host answered with a TCP reset: reachable, but nothing listens on this port">port closed</span>' : ""}</div></div>
         <div class="pnum"><b>${t.rtt_ms != null ? t.rtt_ms.toFixed(1) + " ms" : "–"}</b><span class="${st}">${label}</span></div></div>
-      ${spark(t.history)}
-      <div class="pmeta">${(t.path?.hops || []).length} hops${t.redundant_hops ? ` · <b>${t.redundant_hops}</b> with redundant routers` : ""}${t.path?.ts ? " · traced " + ago(t.path.ts) : ""}${t.path_changed_at ? ` · <span class="pill medium">route changed ${ago(t.path_changed_at)}</span>` : ""}</div>
-      ${hopGraph(t)}</div>`;
+      ${spark(t.series?.length ? t.series : t.history, t.name, t.route_changes)}
+      ${banner}
+      <div class="pmeta"><span class="hint-inline">hover the line to replay the route · </span>${(t.path?.hops || []).length} hops${t.redundant_hops ? ` · <b>${t.redundant_hops}</b> with redundant routers` : ""}${t.path?.ts ? " · traced " + ago(t.path.ts) : ""}${t.path_changed_at ? ` · <span class="pill medium">route changed ${ago(t.path_changed_at)}</span>` : ""}</div>
+      <div class="routebox" data-name="${esc(t.name)}">${hopGraph(t)}</div></div>`;
   }).join("");
 }
+
+/* Manage probe targets: the probe re-reads the list every minute. */
+const SUGGESTED = [
+  { name: "Microsoft 365", host: "outlook.office365.com", port: 443 }, { name: "Teams", host: "teams.microsoft.com", port: 443 },
+  { name: "Google Workspace", host: "www.google.com", port: 443 }, { name: "Azure portal", host: "portal.azure.com", port: 443 },
+  { name: "AWS", host: "aws.amazon.com", port: 443 }, { name: "Quad9 DNS", host: "9.9.9.9", port: 443 }];
+async function manageTargets() {
+  let data;
+  try { data = JSON.parse(await api("/api/paths/targets")); } catch (e) { toast(`Could not load targets: ${e.message}`); return; }
+  const list = data.targets.map((t) => ({ ...t }));
+  const draw = () => {
+    const have = new Set(list.map((t) => t.host));
+    openDrawer(`<h2>Probe targets</h2><div class="meta">${list.length} of ${data.max} · the probe picks up changes within a minute</div>
+      <div class="tlist">${list.map((t, i) => `<div class="trow"><div><b>${esc(t.name)}</b><small>${esc(t.host)} · TCP ${t.port} · hops ${t.hops}</small></div>
+        <button class="btn ghost tdel" data-i="${i}" title="remove">✕</button></div>`).join("") || '<div class="hint">No targets.</div>'}</div>
+      <h4>Add a target</h4>
+      <div class="tform"><input id="tname" placeholder="Name, e.g. Microsoft 365" maxlength="40">
+        <input id="thost" placeholder="Host or IP, e.g. outlook.office365.com" maxlength="253">
+        <div class="trow2"><input id="tport" type="number" min="1" max="65535" value="443" title="TCP port of the service">
+        <select id="thops" title="how each hop is measured"><option value="icmp">hops: ICMP (most routers answer)</option><option value="tcp">hops: TCP only (strict)</option></select>
+        <button class="btn" id="tadd">Add</button></div></div>
+      <div class="tsugg">${SUGGESTED.filter((s) => !have.has(s.host)).map((s) => `<button class="tsug" data-h="${esc(s.host)}" data-n="${esc(s.name)}" data-p="${s.port}">+ ${esc(s.name)}</button>`).join("")}</div>
+      <div class="row"><button class="btn" id="tsave">Save</button><span class="hint">The service is checked with a TCP handshake on its port; hops with probes that expire at each router.</span></div>`);
+    document.querySelectorAll(".tdel").forEach((b) => b.addEventListener("click", () => { list.splice(+b.dataset.i, 1); draw(); }));
+    document.querySelectorAll(".tsug").forEach((b) => b.addEventListener("click", () => {
+      $("#tname").value = b.dataset.n; $("#thost").value = b.dataset.h; $("#tport").value = b.dataset.p; }));
+    $("#tadd").addEventListener("click", () => {
+      const t = { name: $("#tname").value.trim(), host: $("#thost").value.trim().toLowerCase(), port: +$("#tport").value || 443, hops: $("#thops").value };
+      if (!t.name || !t.host) { toast("Name and host are needed"); return; }
+      if (list.some((x) => x.name.toLowerCase() === t.name.toLowerCase())) { toast("That name is already in the list"); return; }
+      if (list.length >= data.max) { toast(`At most ${data.max} targets`); return; }
+      list.push(t); draw();
+    });
+    $("#tsave").addEventListener("click", async () => {
+      try {
+        await api("/api/paths/targets", { method: "PUT", body: JSON.stringify(list) });
+        toast("Saved: the probe picks it up within a minute"); closeDrawer();
+      } catch (e) { toast(e.message); }
+    });
+  };
+  draw();
+}
+document.addEventListener("click", (ev) => { if (ev.target.id === "managetargets") manageTargets(); });
+
+/* Timeline replay: hovering the latency line shows the route and per-hop numbers of that moment. */
+const pathHist = {};
+async function pathHistory(name) {
+  const c = pathHist[name];
+  if (c && (c.loading || Date.now() - c.at < 5 * 60 * 1000)) return c.loading || c.data;
+  const loading = api(`/api/paths/history?name=${encodeURIComponent(name)}&hours=24`).then(JSON.parse);
+  pathHist[name] = { loading };
+  try { const data = await loading; pathHist[name] = { at: Date.now(), data }; return data; }
+  catch (e) { delete pathHist[name]; throw e; }
+}
+function replayAt(svg, ev) {
+  const name = svg.dataset.name, t = state.snap.paths?.targets.find((x) => x.name === name);
+  if (!t) return;
+  const series = t.series?.length ? t.series : t.history, r = svg.getBoundingClientRect();
+  const i = Math.max(0, Math.min(series.length - 1, Math.round((ev.clientX - r.left) / r.width * (series.length - 1))));
+  const [ts, rtt, loss] = series[i];
+  const W = 600, x = (W * i / Math.max(1, series.length - 1)).toFixed(1), cur = svg.querySelector(".cur");
+  cur.setAttribute("x1", x); cur.setAttribute("x2", x);
+  const tip = svg.parentElement.querySelector(".sparktip");
+  tip.style.left = `${Math.min(r.width - 150, Math.max(0, ev.clientX - r.left - 60))}px`;
+  const when = new Date(ts * 1000), today = new Date().toDateString() === when.toDateString();
+  const stamp = (today ? "" : when.toLocaleDateString(undefined, { weekday: "short" }) + " ") + when.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  tip.textContent = `${stamp} · ${rtt != null ? rtt.toFixed(1) + " ms" : "no answer"}${loss ? ` · ${loss}% loss` : ""}`;
+  tip.classList.add("show");
+  const box = document.querySelector(`.routebox[data-name="${CSS.escape(name)}"]`);
+  const h = pathHist[name]?.data;
+  if (!h) { pathHistory(name).then(() => replayAt(svg, ev)).catch(() => {}); return; }
+  const route = [...h.routes].reverse().find((x) => x.ts <= ts) || h.routes[0];
+  const row = h.hops.reduce((best, x) => (Math.abs(x[0] - ts) < Math.abs((best?.[0] ?? 1e12) - ts) ? x : best), null);
+  if (!route) return;
+  box.innerHTML = `<div class="replay">Route at <b>${stamp}</b> (${ago(ts)}) · traced ${fmtTime(route.ts)} · move off the line to return to now</div>`
+    + hopGraph(t, { path: route, stats: row?.[1], up: loss < 100 });
+}
+function replayEnd(svg) {
+  const name = svg.dataset.name, t = state.snap.paths?.targets.find((x) => x.name === name);
+  svg.querySelector(".cur")?.setAttribute("x1", -5); svg.querySelector(".cur")?.setAttribute("x2", -5);
+  svg.parentElement.querySelector(".sparktip")?.classList.remove("show");
+  const box = document.querySelector(`.routebox[data-name="${CSS.escape(name)}"]`);
+  if (box && t) box.innerHTML = hopGraph(t);
+}
+document.addEventListener("mousemove", (ev) => { const s = ev.target.closest?.(".pspark"); if (s) replayAt(s, ev); });
+document.addEventListener("mouseover", (ev) => { const s = ev.target.closest?.(".pspark"); if (s) pathHistory(s.dataset.name).catch(() => {}); });
+document.addEventListener("mouseout", (ev) => { const s = ev.target.closest?.(".pspark"); if (s && !s.contains(ev.relatedTarget)) replayEnd(s); });
 
 function renderNoise() {
   const n = state.snap.noise || { records: 0 };

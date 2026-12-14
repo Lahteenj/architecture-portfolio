@@ -10,3 +10,5 @@ inventory/*
 !inventory/README.md
 traces/*
 !traces/README.md
+targets/*
+!targets/README.md

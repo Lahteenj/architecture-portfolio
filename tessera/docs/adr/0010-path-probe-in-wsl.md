@@ -27,3 +27,21 @@ small thread pool so it never delays the minute checks. Output: `traces/latest.j
 * In WSL NAT mode the first hop is the virtual switch; mirrored networking removes it.
 * If the probe stops writing for 5 minutes, Tessera raises a "Path probe not reporting" event: monitoring is
   itself monitored.
+
+## Update (v0.6): per-hop monitoring, replay and fault location
+* Every minute, besides the handshake check, one TCP trace with a fixed flow and 3 probes per hop gives
+  latency and loss for every router (like mtr, TCP only). Full traces and hop stats are kept for 7 days.
+* **Where does a problem start?** Each hop is compared with its own median over the last 24 h. A hop is blamed
+  only when its excess latency or loss carries on to every later hop that answers, up to the destination.
+  Routers answer probes at low priority, so a spike that does not persist downstream is the router, not the path.
+* Each link shows the latency it adds (router minus the router before it); the largest jump is highlighted.
+* Hovering the 24 h timeline replays the route and hop numbers of that moment.
+* Silence is not a route change: a change needs a hop where both traces got answers and share no router.
+  (The first TCP version mislabelled routers that stopped answering as "left the path".)
+* Per-hop probes default to ICMP echo with a TTL that expires exactly at each hop (the firewalking idea):
+  on a real route, provider routers answered ICMP but stayed silent for TCP probes. `"hops": "tcp"` on a target
+  keeps it strictly TCP. The service check itself stays a TCP handshake to the service port.
+* A router that never answers but has answering hops after it is drawn as forwarding (faint solid line):
+  the traffic demonstrably passes it. Dotted lines remain for paths that really stop.
+* Hops are grouped into bands by network operator (AS number and name), so a fault reads as "inside the
+  provider" or "at the handover to transit".
