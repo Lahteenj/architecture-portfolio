@@ -1,0 +1,31 @@
+// Cloudflare Worker: portfolio contact form -> e-mail to the owner.
+// Secrets (never in this file):  npx wrangler secret put CONTACT_TO
+//                                npx wrangler secret put TURNSTILE_SECRET
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "portfolio-contact",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+
+  // Email Service binding. The sender is pinned so a bug cannot spoof another address.
+  "send_email": [
+    {
+      "name": "EMAIL",
+      "allowed_sender_addresses": ["contact@auroranorth.dev"] // leak-check: ignore (public brand address)
+    }
+  ],
+
+  // 5 messages per minute per client IP. Remove this block if your plan rejects it;
+  // the Worker runs without it (Turnstile still applies).
+  "ratelimits": [
+    { "name": "RATE_LIMITER", "namespace_id": "4101", "simple": { "limit": 5, "period": 60 } }
+  ],
+
+  "vars": {
+    // Exact origins of the pages that host the form. Add the custom domain once it is chosen.
+    "ALLOWED_ORIGINS": "https://architecture-portfolio.pages.dev",
+    "CONTACT_FROM": "contact@auroranorth.dev" // leak-check: ignore (public brand address)
+  }
+}

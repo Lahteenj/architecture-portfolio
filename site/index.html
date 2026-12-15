@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jari Lähteenmäki · Security and infrastructure architecture</title>
+  <meta name="description" content="Security and infrastructure architecture portfolio: governed AI agents, micro-segmentation, Azure landing zone and firewall architecture.">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+  <script src="contact.js" defer></script>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <p class="eyebrow">Security and infrastructure architecture</p>
+      <h1>Jari Lähteenmäki</h1>
+      <p class="lead">Banking technology since 1999. Now focused on how AI agents are governed in regulated environments:
+        zoning, egress control, agent identity, least-privilege tools, audit and evaluation.</p>
+      <nav class="cta">
+        <a class="btn" href="#contact">Get in touch</a>
+        <a class="btn ghost" href="https://github.com/Lahteenj/architecture-portfolio" rel="noopener">Source on GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section aria-labelledby="work">
+      <h2 id="work">Work</h2>
+      <div class="cards">
+        <a class="card" href="https://github.com/Lahteenj/architecture-portfolio/tree/main/ai-agent-platform" rel="noopener">
+          <h3>Governed local AI agents</h3>
+          <p>A multi-agent platform on one GPU workstation: network zoning, egress allowlist, agent register,
+            a tool-policy gateway outside the agent runtime, sealed sandbox, audit, kill switch and an eval gate.</p>
+          <span class="tag">Working code, tested</span>
+        </a>
+        <a class="card" href="https://github.com/Lahteenj/architecture-portfolio/tree/main/tessera" rel="noopener">
+          <h3>Tessera: micro-segmentation map</h3>
+          <p>Live map of containers, zones and flows checked against a segmentation policy, with firewall logs,
+            threat intel, CVEs by exposure and route monitoring. Observe-only by design.</p>
+          <span class="tag">Working code, tested</span>
+        </a>
+        <a class="card" href="https://github.com/Lahteenj/architecture-portfolio/tree/main/azure-landing-zone" rel="noopener">
+          <h3>Azure landing zone</h3>
+          <p>Management groups, network topology, identity, policy and security operations, with decisions recorded as ADRs.</p>
+        </a>
+        <a class="card" href="https://github.com/Lahteenj/architecture-portfolio/tree/main/firewall" rel="noopener">
+          <h3>Firewall architecture</h3>
+          <p>Zoning, rule-base structure and sanitised configuration excerpts.</p>
+        </a>
+      </div>
+    </section>
+
+    <section aria-labelledby="contact" class="contact">
+      <h2 id="contact">Contact</h2>
+      <p class="muted">Send a message and I will reply by e-mail. Your address is used only to answer you.</p>
+
+      <!-- Configure: data-endpoint = the Worker URL, data-sitekey = the Turnstile site key (public).
+           The values below are Cloudflare's testing site key and a placeholder endpoint. -->
+      <form id="contact-form" novalidate
+            data-endpoint="https://portfolio-contact.YOUR-SUBDOMAIN.workers.dev/api/contact"
+            data-sitekey="1x00000000000000000000AA">
+        <div class="field">
+          <label for="cf-name">Name</label>
+          <input id="cf-name" name="name" type="text" autocomplete="name" required minlength="1" maxlength="100">
+        </div>
+        <div class="field">
+          <label for="cf-email">E-mail</label>
+          <input id="cf-email" name="email" type="email" autocomplete="email" required maxlength="254">
+        </div>
+        <div class="field">
+          <label for="cf-message">Message</label>
+          <textarea id="cf-message" name="message" rows="6" required minlength="10" maxlength="5000"></textarea>
+        </div>
+        <!-- Honeypot: hidden from people and screen readers; bots tend to fill it. -->
+        <div class="hp" aria-hidden="true">
+          <label for="cf-website">Website</label>
+          <input id="cf-website" name="website" type="text" tabindex="-1" autocomplete="off">
+        </div>
+        <div id="turnstile" class="turnstile"></div>
+        <div class="actions">
+          <button class="btn" type="submit" id="cf-submit">Send message</button>
+          <p id="cf-status" class="status" role="status" aria-live="polite"></p>
+        </div>
+        <noscript><p class="status error">The contact form needs JavaScript for its spam check.</p></noscript>
+      </form>
+    </section>
+  </main>
+
+  <footer class="wrap foot">
+    <p>No cookies, no analytics. The form is protected by Cloudflare Turnstile and handled by a small
+      <a href="https://github.com/Lahteenj/architecture-portfolio/tree/main/contact-worker" rel="noopener">Cloudflare Worker</a>.</p>
+  </footer>
+</body>
+</html>

@@ -20,7 +20,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SKIP_DIRS = {".git", "__pycache__", ".venv", "node_modules"}
 SKIP_FILES = {".leakcheck-terms"}
 TEXT_SUFFIX = {".py", ".md", ".yaml", ".yml", ".json", ".toml", ".txt", ".conf", ".ps1", ".cmd", ".sh",
-               ".xml", ".bicep", ".tf", ".tfvars", ".env", ".example", ".cfg", ".ini", "", ".csv", ".j2"}
+               ".xml", ".bicep", ".tf", ".tfvars", ".env", ".example", ".cfg", ".ini", "", ".csv", ".j2",
+               ".ts", ".js", ".mjs", ".html", ".css", ".jsonc", ".vars"}
 
 PATTERNS = {
     "telegram-token": r"\b\d{8,10}:[A-Za-z0-9_-]{30,}",
@@ -34,6 +35,10 @@ PATTERNS = {
     "guid": r"\b(?!00000000-0000-0000-0000-)[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b",
     "email": r"\b[A-Za-z0-9._%+-]+@(?!example\.(?:com|org|net)\b|users\.noreply\.github\.com\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b",
 }
+# In JS/TS a type annotation or a call on the right-hand side is code, not a secret. Quoted literals still hit.
+CODE_SUFFIX = {".ts", ".js", ".mjs"}
+CODE_VALUE = re.compile(r"(?i)\b(?:password|passwd|secret|api[_-]?key|token)\b\s*[:=]\s*"
+                        r"(?:string|number|boolean|unknown|[A-Za-z_$][\w$]*(?:\.[\w$]+)*\s*(?:[(),;?]|!==|===|$))")
 IPV4 = re.compile(r"(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3})(?![\d.])")
 DOC_NETS = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "100.64.0.0/10")]
 # Well-known public anycast resolvers: used as probe targets, they identify nobody.
@@ -74,7 +79,8 @@ def main() -> int:
         for no, line in enumerate(lines, 1):
             if "leak-check: ignore" in line:
                 continue
-            hits = [k for k, rx in compiled.items() if rx.search(line)]
+            hits = [k for k, rx in compiled.items() if rx.search(line)
+                    and not (k == "password-assignment" and f.suffix in CODE_SUFFIX and CODE_VALUE.search(line))]
             hits += [f"public-ip {m}" for m in IPV4.findall(line) if public_ip(m)]
             hits += [f"term '{t}'" for t in terms if t.lower() in line.lower()]
             for h in hits:
