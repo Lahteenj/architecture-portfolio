@@ -23,7 +23,7 @@ h2 { font-size: 24px; margin: 56px 0 16px; }
 @media (max-width: 640px) { .cards { grid-template-columns: 1fr; } }
 .card { display: block; text-decoration: none; color: inherit; background: var(--panel); border: 1px solid var(--line);
   border-radius: var(--radius); padding: 20px; transition: border-color .15s, transform .15s; }
-.card:hover, .card:focus-visible { border-color: var(--indigo); transform: translateY(-2px); }
+a.card:hover, .card:focus-visible { border-color: var(--indigo); transform: translateY(-2px); }
 .card h3 { margin: 0 0 8px; font-size: 18px; }
 .card p { margin: 0 0 12px; color: var(--muted); font-size: 15px; }
 .tag { font-size: 12px; color: var(--teal); border: 1px solid rgba(56, 214, 196, .35); border-radius: 999px; padding: 2px 10px; }
@@ -56,3 +56,4 @@ input:focus, textarea:focus { border-color: var(--indigo); box-shadow: 0 0 0 3px
 .when { color: var(--text); font-weight: 600; font-size: 14px; padding-top: 3px; }
 .small { font-size: 14px; margin-top: 16px; }
 @media (max-width: 640px) { .timeline li { grid-template-columns: 1fr; gap: 6px; } }
+.note { color: var(--muted); font-size: 15px; margin-top: 16px; }
