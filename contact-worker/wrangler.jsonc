@@ -27,7 +27,8 @@
 
   "vars": {
     // Exact origins of the pages that host the form. Turnstile hostnames are derived from these.
-    "ALLOWED_ORIGINS": "https://architecture.auroranorth.dev,https://architecture-portfolio.pages.dev",
+    // The *.pages.dev URL is left out on purpose: the form is served only on the custom domain.
+    "ALLOWED_ORIGINS": "https://architecture.auroranorth.dev",
     "CONTACT_FROM": "contact@auroranorth.dev" // leak-check: ignore (public brand address)
   }
 }

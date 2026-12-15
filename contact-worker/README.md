@@ -16,7 +16,7 @@ Browser (site/)                       Cloudflare Worker (this folder)           
 | Address harvesting | Recipient only in a secret; site shows a form, not an address | `CONTACT_TO` secret |
 | Spam bots | Turnstile verified server-side (hostname and action checked), plus a honeypot that returns a fake success | `verifyTurnstile`, `validate` |
 | Flooding / cost | 5 requests a minute per IP (Workers Rate Limiting), 16 KB body cap read before parsing | `RATE_LIMITER`, `readLimited` |
-| Cross-site form posts (CSRF) | Exact `Origin` allowlist; JSON only, so every browser request needs a CORS preflight | `handle` |
+| Cross-site form posts (CSRF) | Exact `Origin` allowlist (custom domain only); JSON only, so every browser request needs a CORS preflight | `handle` |
 | Mail header injection | No line breaks or control characters in name/e-mail; fixed subject prefix; sender pinned in the binding | `validate`, `wrangler.jsonc` |
 | HTML / phishing in the mail | Plain text only, never HTML built from visitor input | `buildMail` |
 | Information leaks | Short error codes only; logs carry the error code, never the message or addresses | `handle` |
