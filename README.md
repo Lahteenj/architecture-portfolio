@@ -8,6 +8,7 @@ Security and infrastructure architecture work: designs, decisions, and working r
 | [**Tessera: micro-segmentation map**](tessera/) | Live map of containers, zones and flows, auto-tagged and checked against a segmentation policy; Palo Alto logs and config, threat intel, CVEs by exposure, workload onboarding, and NetPath-style route monitoring with load-balanced paths. Observe-only by design. Working code, tested. |
 | [**Azure landing zone**](azure-landing-zone/) | Landing zone architecture: management groups, network topology, identity, policy and security operations. |
 | [**Firewall architecture**](firewall/) | Zoning, rule-base structure and sanitised configuration excerpts. |
+| [**Website and contact form**](site/) | Static landing page for this portfolio (Cloudflare Pages) and a [contact Worker](contact-worker/) that e-mails the owner without publishing an address: origin allowlist, Turnstile, honeypot, rate limit, strict validation and CSP. Working code, tested. |
 | [**Tools**](tools/) | `sanitize_config.py` (publish real configs safely) and `leak_check.py` (pre-publish secret and PII scan). |
 
 ## How this repository is kept safe to publish

@@ -1,0 +1,6 @@
+# Copy to .dev.vars (git-ignored) for `npm run dev`. These are Cloudflare's public TESTING keys:
+# the secret always passes and Turnstile reports hostname example.com.
+TURNSTILE_SECRET=1x0000000000000000000000000000000AA
+TURNSTILE_HOSTNAMES=example.com
+ALLOWED_ORIGINS=http://localhost:8788
+CONTACT_TO=<a verified destination address>
