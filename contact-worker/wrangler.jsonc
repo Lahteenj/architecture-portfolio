@@ -6,7 +6,9 @@
   "name": "portfolio-contact",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
-  "workers_dev": true,
+  // Served on its own hostname; the workers.dev URL is switched off to keep one public entry point.
+  "workers_dev": false,
+  "routes": [{ "pattern": "contact.auroranorth.dev", "custom_domain": true }],
   "observability": { "enabled": true },
 
   // Email Service binding. The sender is pinned so a bug cannot spoof another address.
@@ -24,8 +26,8 @@
   ],
 
   "vars": {
-    // Exact origins of the pages that host the form. Add the custom domain once it is chosen.
-    "ALLOWED_ORIGINS": "https://architecture-portfolio.pages.dev",
+    // Exact origins of the pages that host the form. Turnstile hostnames are derived from these.
+    "ALLOWED_ORIGINS": "https://architecture.auroranorth.dev,https://architecture-portfolio.pages.dev",
     "CONTACT_FROM": "contact@auroranorth.dev" // leak-check: ignore (public brand address)
   }
 }

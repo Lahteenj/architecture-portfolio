@@ -47,8 +47,9 @@ npm run typecheck
    npx wrangler secret put CONTACT_TO        # the verified destination address
    npx wrangler secret put TURNSTILE_SECRET  # Turnstile secret key
    ```
-4. **Origins**: set `ALLOWED_ORIGINS` in `wrangler.jsonc` to the exact site origin(s), e.g. the Pages URL and the custom domain.
-5. `npm run deploy`. Note the `*.workers.dev` URL and put it in `site/index.html` (`data-endpoint`) and in `connect-src` in `site/_headers`.
-6. Optional: route the Worker on the site's own domain (`example.dev/api/contact`) to make the form same-origin.
+4. **Origins**: `ALLOWED_ORIGINS` in `wrangler.jsonc` lists the exact site origins (custom domain and Pages URL).
+   Turnstile hostnames are checked against the same list.
+5. `npm run deploy`. Wrangler attaches the custom domain `contact.auroranorth.dev` (DNS record and certificate are created
+   automatically because the zone is on Cloudflare). The `workers.dev` URL is disabled.
 
 Local development: copy `.dev.vars.example` to `.dev.vars` (uses Cloudflare's public Turnstile testing keys) and run `npm run dev`.

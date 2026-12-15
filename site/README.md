@@ -11,12 +11,12 @@ Content-Security-Policy, HSTS and anti-framing headers. GitHub Pages cannot set 
 
 Setup (once): Cloudflare dashboard → Workers & Pages → Create → Pages → *Connect to Git* → this repository.
 Production branch `main`, framework preset *None*, build command empty, build output directory `site`.
-Add the custom domain under the Pages project's *Custom domains* tab when it is chosen.
+Then add the custom domain `architecture.auroranorth.dev` under the Pages project's *Custom domains* tab.
 
 ## Configure
 
 | Setting | File | Value |
 |---|---|---|
-| Worker endpoint | `index.html` → `data-endpoint` | `https://<worker>.workers.dev/api/contact`, or `/api/contact` if the Worker is routed on the site's domain |
-| Turnstile site key | `index.html` → `data-sitekey` | Public site key (the default is Cloudflare's testing key) |
-| CSP `connect-src` | `_headers` | The Worker's origin (or `'self'` when routed on the same domain) |
+| Worker endpoint | `index.html` → `data-endpoint` | `https://contact.auroranorth.dev/api/contact` |
+| Turnstile site key | `index.html` → `data-sitekey` | Public site key; replace `REPLACE_WITH_TURNSTILE_SITE_KEY` (the form stays disabled until then) |
+| CSP `connect-src` | `_headers` | `https://contact.auroranorth.dev` |
