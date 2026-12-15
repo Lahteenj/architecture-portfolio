@@ -83,11 +83,11 @@
       <h2 id="contact">Contact</h2>
       <p class="muted">Send a message and I will reply by e-mail. Your address is used only to answer you.</p>
 
-      <!-- Configure: data-endpoint = the Worker URL, data-sitekey = the Turnstile site key (public).
-           The values below are Cloudflare's testing site key and a placeholder endpoint. -->
+      <!-- data-endpoint = the contact Worker. data-sitekey = the Turnstile site key (public, not a secret):
+           replace the placeholder after creating the widget. -->
       <form id="contact-form" novalidate
-            data-endpoint="https://portfolio-contact.YOUR-SUBDOMAIN.workers.dev/api/contact"
-            data-sitekey="1x00000000000000000000AA">
+            data-endpoint="https://contact.auroranorth.dev/api/contact"
+            data-sitekey="REPLACE_WITH_TURNSTILE_SITE_KEY">
         <div class="field">
           <label for="cf-name">Name</label>
           <input id="cf-name" name="name" type="text" autocomplete="name" required minlength="1" maxlength="100">

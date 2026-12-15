@@ -26,6 +26,11 @@
 
   function renderTurnstile() {
     if (!window.turnstile || widgetId !== null) return;
+    if (!form.dataset.sitekey || form.dataset.sitekey.indexOf("REPLACE_") === 0) {
+      show("The contact form is not configured yet.", "error");
+      submit.disabled = true;
+      return;
+    }
     widgetId = window.turnstile.render("#turnstile", {
       sitekey: form.dataset.sitekey,
       action: "contact",
