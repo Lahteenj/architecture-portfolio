@@ -26,7 +26,7 @@
 	reverse_proxy signal-api:8080
 }
 
-# Tessera micro-segmentation UI (C:\dev\tessera, own compose project on ai-core .70)
+# Tessera UI (separate private project, own compose project)
 :8088 {
 	reverse_proxy tessera:8080
 }

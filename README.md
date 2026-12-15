@@ -5,7 +5,6 @@ Security and infrastructure architecture work: designs, decisions, and working r
 | Section | What it is |
 |---|---|
 | [**Governed local AI agents**](ai-agent-platform/) | A multi-agent platform on a single GPU workstation, built to show how agentic AI is governed: network zoning, egress allowlist, agent register, a **tool-policy gateway outside the agent runtime**, a sealed sandbox for untrusted agents, audit, kill switch and an eval gate. Working code, tested. |
-| [**Tessera: micro-segmentation map**](tessera/) | Live map of containers, zones and flows, auto-tagged and checked against a segmentation policy; Palo Alto logs and config, threat intel, CVEs by exposure, workload onboarding, and NetPath-style route monitoring with load-balanced paths. Observe-only by design. Working code, tested. |
 | [**Azure landing zone**](azure-landing-zone/) | Landing zone architecture: management groups, network topology, identity, policy and security operations. |
 | [**Firewall architecture**](firewall/) | Zoning, rule-base structure and sanitised configuration excerpts. |
 | [**Website and contact form**](site/) | Static landing page for this portfolio (Cloudflare Pages) and a [contact Worker](contact-worker/) that e-mails the owner without publishing an address: origin allowlist, Turnstile, honeypot, rate limit, strict validation and CSP. Working code, tested. |

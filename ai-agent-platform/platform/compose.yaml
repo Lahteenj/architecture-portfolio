@@ -142,7 +142,7 @@ services:
       - "127.0.0.1:11434:11434"   # Ollama API (for host tools)
       - "127.0.0.1:8811:8811"     # MCP Gateway (when --profile gateway)
       - "127.0.0.1:8090:8090"     # Signal REST API, for one-time registration only (--profile signal)
-      - "127.0.0.1:8088:8088"     # Tessera micro-segmentation UI (see ../../tessera)
+      - "127.0.0.1:8088:8088"     # Tessera UI (separate private project)
     networks:
       ai-edge: { ipv4_address: 172.30.20.2 }
       ai-core: { ipv4_address: 172.30.10.2 }
