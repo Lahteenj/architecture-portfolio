@@ -14,9 +14,8 @@ Based between Finland and Brazil.
 - **AI agent governance**: zoning, egress control, agent identity, least-privilege tools, audit and evaluation of model behaviour
 
 ### Featured
-- [**Architecture portfolio**](https://github.com/Lahteenj/architecture-portfolio): governed local AI agents, micro-segmentation, Azure landing zone, firewall architecture
+- [**Architecture portfolio**](https://github.com/Lahteenj/architecture-portfolio): governed local AI agents, Azure landing zone, firewall architecture
   - [Governed local AI agents](https://github.com/Lahteenj/architecture-portfolio/tree/main/ai-agent-platform): multi-agent platform where every control is enforced in code and tested
-  - [Tessera](https://github.com/Lahteenj/architecture-portfolio/tree/main/tessera): micro-segmentation map with firewall, threat-intel and route monitoring
 
 ### Contact
 <!-- LinkedIn URL, and an e-mail only if you want it public -->

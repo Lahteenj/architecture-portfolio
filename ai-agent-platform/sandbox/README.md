@@ -6,7 +6,7 @@ command and any Python code** the model asks for. Instead of trusting the model,
 | Control | How |
 |---|---|
 | Own zone | `ai-sandbox` (172.30.40.0/24, `internal: true`): no route out; the only other member is Ollama |
-| Watched | its own Zeek sensor (`zeek-sandbox`) and the segmentation map ([Tessera](../../tessera/)) |
+| Watched | its own Zeek sensor (`zeek-sandbox`) and the segmentation map (Tessera, separate private project) |
 | Least privilege | non-root (uid 10001), read-only filesystem, no Linux capabilities, `no-new-privileges` |
 | Bounded | 512 MB memory, 128 processes, 30 s per shell command, 64 MB scratch that vanishes on exit |
 | Nothing to steal | no host folders mounted; dependencies baked in at build time, no `pip install` at runtime |
