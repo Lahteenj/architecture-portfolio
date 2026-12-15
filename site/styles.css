@@ -47,3 +47,12 @@ input:focus, textarea:focus { border-color: var(--indigo); box-shadow: 0 0 0 3px
 .status.ok { color: var(--green); } .status.error { color: var(--rose); }
 .foot { padding: 64px 24px 40px; color: var(--muted); font-size: 14px; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .card { transition: none; } }
+.timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+.timeline li { display: grid; grid-template-columns: 140px 1fr; gap: 20px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 20px; }
+.timeline h3 { margin: 0 0 4px; font-size: 18px; }
+.timeline p { margin: 0 0 8px; color: var(--muted); font-size: 15px; }
+.timeline .role { color: var(--teal); font-size: 14px; }
+.when { color: var(--text); font-weight: 600; font-size: 14px; padding-top: 3px; }
+.small { font-size: 14px; margin-top: 16px; }
+@media (max-width: 640px) { .timeline li { grid-template-columns: 1fr; gap: 6px; } }
