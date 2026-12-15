@@ -18,5 +18,5 @@ Then add the custom domain `architecture.auroranorth.dev` under the Pages projec
 | Setting | File | Value |
 |---|---|---|
 | Worker endpoint | `index.html` → `data-endpoint` | `https://contact.auroranorth.dev/api/contact` |
-| Turnstile site key | `index.html` → `data-sitekey` | Public site key; replace `REPLACE_WITH_TURNSTILE_SITE_KEY` (the form stays disabled until then) |
+| Turnstile site key | `index.html` → `data-sitekey` | Public Turnstile site key (set) |
 | CSP `connect-src` | `_headers` | `https://contact.auroranorth.dev` |
